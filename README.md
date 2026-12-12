@@ -64,8 +64,9 @@ sentence edge by syllable share alone leaves it 0.6 s off; letting the edges mov
 brings that to 44 ms.
 
 On the sample take that ships with the page (32 s, one real speaker), the tool finds 11 speech
-segments, builds 7 captions, flags 5 readability problems and clears all 5 in the repair pass.
-`python3 tools/check_sample.py` prints that run.
+segments, builds 7 captions, and every one of them passes the checks on the first pass —
+`python3 tools/check_sample.py` prints that run. The messy auto-transcript in the demo, by
+contrast, arrives with 12 problems and leaves the repair pass with none.
 
 ## Honest limits
 

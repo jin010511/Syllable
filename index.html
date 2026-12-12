@@ -192,7 +192,10 @@
     <ol class="steps">
       <li><strong>Speech map.</strong> 20 ms frames, RMS in dBFS, hop 10 ms. The noise floor is the 20th percentile of the file; a frame enters speech 38% of the way from that floor to the file's loud level and leaves at 20%, which is how a breath inside a word does not split it. Segments under 90 ms go, pauses under 140 ms close up, and each edge is padded 35 ms because the ear hears the phoneme before the frame turns loud.</li>
       <li><strong>Sentences over speaking time.</strong> Pauses are removed from the clock, so a sentence is spread across the time someone was actually talking. Each word's share is its syllable count — Hangul blocks, vowel groups for Latin, digits read as numbers.</li>
-      <li><strong>Snap to the pause.</strong> A sentence boundary that lands within 450 ms of a real pause moves onto it. That single rule is worth more than any of the weights; the measurement below shows how much.</li>
+      <li><strong>Snap to the pause.</strong> Each sentence edge is then placed on a real pause — the cheapest set of
+        pauses in order, rather than moving each one only when a pause happens to be within a fixed
+        distance. People do not speak every sentence at the same rate, and this is what absorbs that:
+        the measurement below shows 588 ms of error becoming 44 ms.</li>
       <li><strong>Readability.</strong> Two lines, a character budget per line, a reading-speed ceiling, 0.85 s minimum on screen, 5 s maximum, and at least 83 ms of air between captions. The repair pass splits a caption that is too fast or too wide at a word boundary, re-wraps it, borrows time from the pause, and never lets two captions touch.</li>
     </ol>
 

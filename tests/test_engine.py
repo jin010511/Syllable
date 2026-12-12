@@ -257,6 +257,16 @@ def test_cues_do_not_overlap(ctx):
         assert a["end"] <= b["start"] + 0.001
 
 
+def test_cues_leave_the_standard_gap(ctx):
+    """Continuous speech must still produce a two-frame gap between captions."""
+    segments = [{"start": 0.2, "end": 12.0}]
+    out = align(ctx, " ".join(["This is a long continuous sentence with no pause in it at all."] * 3), segments)
+    cues = out["cues"]
+    assert len(cues) > 2
+    for a, b in zip(cues, cues[1:]):
+        assert b["start"] - a["end"] >= 0.083 - 0.002, (a["end"], b["start"])
+
+
 def test_korean_profile_wraps_short(ctx):
     script = ("오늘은 판촉물 주문을 도와드리는 기프트하다의 이야기를 해 볼까 합니다. "
               "선물을 고르는 일은 생각보다 오래 걸리고 어렵습니다. "

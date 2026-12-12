@@ -20,6 +20,7 @@
     snapSec: 0.45,       // how far a sentence edge may move to land on a pause
     snap: true,
     fileSec: 0,          // length of the recording, when the caller knows it
+    minGapSec: 0.083,    // air between two captions (two frames at 24 fps)
     minWordSec: 0.06
   };
 
@@ -384,6 +385,15 @@
       }
     });
     close();
+    // Leave the standard gap between captions: a caption ends two frames before
+    // the next word starts, so two lines never sit on screen at the same moment.
+    for (var g = 1; g < cues.length; g++) {
+      var gap = cues[g].start - cues[g - 1].end;
+      if (gap < opts.minGapSec) {
+        var cut = cues[g].start - opts.minGapSec;
+        if (cut > cues[g - 1].start + Math.min(opts.minCueSec, 0.5)) cues[g - 1].end = cut;
+      }
+    }
     return cues;
   }
 
