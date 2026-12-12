@@ -360,14 +360,68 @@
       else el.audio.src = state.url;
     }
     el.play.textContent = '▶';
+    if (state.isVideo) { el.stage.hidden = true; }
+    else { setStageFrame(); }
+  }
+
+  function setStageFrame() {
+    var media = state.isVideo ? el.video : el.audio;
+    var t = media.currentTime || 0;
+    var total = state.duration || media.duration || 0;
+    el.clock.textContent = fmt(t).replace(/\.\d+$/, '') + ' / ' + fmt(total).replace(/\.\d+$/, '');
+    drawCaptions(t);
+    drawStage();
+  }
+
+  /* The player's own picture: a mirrored waveform with the part that has played
+   * filled in, so an audio file has something to look at while the captions run. */
+  function drawStage() {
+    var canvas = el.stage;
+    if (!canvas || !state.samples || state.mode !== 'align') return;
+    var ctx = canvas.getContext('2d');
+    var W = canvas.width, H = canvas.height;
+    var media = state.isVideo ? el.video : el.audio;
+    var total = state.duration || media.duration || 1;
+    var t = media.currentTime || 0;
+
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#0a1218');
+    g.addColorStop(0.5, '#0d1720');
+    g.addColorStop(1, '#080f14');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = 'rgba(45,63,79,.35)';
+    ctx.lineWidth = 1;
+    for (var x = 0; x < W; x += W / 24) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+
+    if (!state.envelope) state.envelope = S.toEnvelope(state.samples, state.sampleRate, 760);
+    var peaks = state.envelope.peaks;
+    var top = Math.max.apply(null, peaks);
+    var floor = Math.min(state.envelope.noiseDb - 4, top - 40);
+    var span = Math.max(6, top - floor);
+    var mid = H * 0.52;
+    var maxBar = H * 0.34;
+    var barW = W / peaks.length;
+    var playedX = (t / total) * W;
+
+    peaks.forEach(function (db, i) {
+      var frac = Math.max(0.01, (db - floor) / span);
+      var h = Math.max(2, frac * maxBar);
+      var x = i * barW;
+      ctx.fillStyle = x <= playedX ? 'rgba(79,209,181,.95)' : 'rgba(90,120,146,.5)';
+      ctx.fillRect(x, mid - h, Math.max(1, barW * 0.7), h * 2);
+    });
+
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    ctx.fillRect(playedX - 1, H * 0.1, 2, H * 0.8);
   }
 
   function tick() {
     var media = state.isVideo ? el.video : el.audio;
-    var t = media.currentTime || 0;
-    el.clock.textContent = fmt(t).replace(/\.\d+$/, '') + ' / ' + fmt(state.duration).replace(/\.\d+$/, '');
-    drawCaptions(t);
-    drawWave();
+    setStageFrame();
     if (!media.paused) rafId = requestAnimationFrame(tick);
   }
 
@@ -475,8 +529,11 @@
     var media = state.isVideo ? el.video : el.audio;
     var rect = el.screen.getBoundingClientRect();
     var share = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    if (media.duration) { media.currentTime = share * media.duration; drawCaptions(media.currentTime); drawWave(); }
+    media.currentTime = share * (state.duration || media.duration || 0);
+    setStageFrame();
   });
+  el.video.addEventListener('loadedmetadata', setStageFrame);
+  el.audio.addEventListener('loadedmetadata', setStageFrame);
   el.video.addEventListener('play', function () { el.play.textContent = '❚❚'; rafId = requestAnimationFrame(tick); });
   el.video.addEventListener('pause', function () { el.play.textContent = '▶'; });
   el.audio.addEventListener('ended', function () { el.play.textContent = '▶'; });
