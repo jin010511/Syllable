@@ -310,8 +310,6 @@
     // threshold line
     var threshold = state.vad && state.vad.enterDb !== undefined ? state.vad.enterDb : floor + span * 0.38;
     var yThr = H - ((threshold - floor) / span) * H;
-    ctx.fillStyle = 'rgba(147,166,184,.18)';
-    ctx.fillRect(0, 0, W, Math.max(0, Math.min(H, yThr)));
 
     // waveform bars
     peaks.forEach(function (db, i) {
