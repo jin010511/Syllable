@@ -174,7 +174,7 @@
   }
 
   function checkSrt() {
-    var cues = F.parse(el.srt-text.value);
+    var cues = F.parse(el['srt-text'].value);
     if (!cues.length) { toast('No captions found in that text.'); return; }
     state.mode = 'srt';
     state.cues = cues.map(function (c) {

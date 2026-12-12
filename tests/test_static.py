@@ -111,4 +111,7 @@ def test_app_only_reaches_for_elements_it_looked_up():
     assert not missing, f"app.js uses elements it never looked up: {sorted(missing)}"
     for name in ids:
         assert f'id="{name}"' in HTML, name
+    # A hyphen in a property access (el.srt-text) is a subtraction, not a lookup.
+    hyphenated = re.findall(r"el\.[A-Za-z]+-[A-Za-z]", app)
+    assert not hyphenated, f"write el['name'] instead of el.name-with-dash: {hyphenated}"
 
