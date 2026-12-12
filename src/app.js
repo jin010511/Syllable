@@ -66,6 +66,12 @@
     el['run-hint'].textContent = msg;
   }
 
+  // A page that fails silently is worse than one that says what broke.
+  window.addEventListener('error', function (event) {
+    var hint = document.getElementById('run-hint');
+    if (hint) hint.textContent = 'The page script stopped: ' + (event.message || 'unknown error');
+  });
+
   /* ---- input ----------------------------------------------------------- */
 
   function setFile(file) {
