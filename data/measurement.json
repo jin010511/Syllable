@@ -1,0 +1,17 @@
+{
+  "clips": 12,
+  "seconds": 160.1,
+  "words": 330,
+  "segmentsExact": 12,
+  "vadMedianMs": 45,
+  "vadP90Ms": 49,
+  "onsetMedianMs": 32,
+  "onsetP90Ms": 64,
+  "sentenceSnappedMs": 44,
+  "sentencePlainMs": 588,
+  "cues": 48,
+  "fastBefore": 33,
+  "fastAfter": 3,
+  "fastCues": 35,
+  "fastClips": 8
+}

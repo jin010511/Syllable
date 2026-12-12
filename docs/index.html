@@ -1,0 +1,2133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Syllable — captions in time with the script you already wrote</title>
+<meta name="description" content="Drop a recording and the script you read. Syllable finds where you were speaking, times every word, checks the captions against broadcast readability limits and hands back a clean .srt. Nothing is uploaded." />
+<link rel="icon" href="favicon.svg" />
+<style>
+:root {
+  --bg: #0b1016;
+  --bg-2: #10171f;
+  --panel: #121b24;
+  --panel-2: #16212c;
+  --line: #22303d;
+  --line-2: #2d3f4f;
+  --ink: #e8eef5;
+  --muted: #93a6b8;
+  --dim: #6c8093;
+  --teal: #4fd1b5;
+  --teal-dim: #1f6f60;
+  --amber: #ffb648;
+  --red: #ff6b6b;
+  --blue: #5aa9e6;
+  --radius: 14px;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, "Helvetica Neue", Arial, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background:
+    radial-gradient(1200px 600px at 15% -10%, #16283a 0%, transparent 60%),
+    radial-gradient(900px 500px at 90% 0%, #1b2536 0%, transparent 55%),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+.skip {
+  position: absolute;
+  left: -9999px;
+}
+.skip:focus {
+  left: 12px; top: 12px; z-index: 50;
+  background: var(--teal); color: #04120f;
+  padding: 8px 14px; border-radius: 8px; text-decoration: none;
+}
+
+.wrap { width: min(1180px, calc(100% - 48px)); margin: 0 auto; }
+
+/* ---- top bar ---- */
+.top {
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(12,19,26,.92), rgba(12,19,26,.6));
+  backdrop-filter: blur(6px);
+  position: sticky; top: 0; z-index: 20;
+}
+.top-inner { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 14px 0; }
+.brand { display: flex; align-items: center; gap: 14px; }
+.mark { color: var(--teal); display: inline-flex; }
+.brand h1 { font-size: 20px; margin: 0; letter-spacing: .16em; text-transform: uppercase; font-weight: 700; }
+.tag { margin: 1px 0 0; color: var(--muted); font-size: 13.5px; }
+.claims { display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
+.claims li {
+  font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); border: 1px solid var(--line-2); border-radius: 999px;
+  padding: 4px 10px; white-space: nowrap;
+}
+
+/* ---- intro ---- */
+.intro { padding: 40px 0 8px; }
+.lede { font-size: 19px; line-height: 1.65; color: #cddae6; margin: 0 0 22px; max-width: 78ch; }
+.lede em { color: var(--teal); font-style: normal; }
+.promise { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 26px; }
+.promise div {
+  border-left: 3px solid var(--teal-dim);
+  background: rgba(79,209,181,.05);
+  padding: 12px 16px; border-radius: 0 10px 10px 0;
+  font-size: 14.5px; color: #c2d1de;
+}
+.promise strong { display: block; color: var(--ink); font-size: 14px; margin-bottom: 2px; }
+
+/* ---- panels ---- */
+.panel {
+  background: linear-gradient(180deg, var(--panel), var(--panel-2));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 24px 26px 26px;
+  margin: 18px 0;
+  box-shadow: 0 18px 40px -32px #000;
+}
+.panel-head { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 18px; }
+.panel-head h2 { margin: 0; font-size: 19px; letter-spacing: .01em; }
+.panel-head .hint { margin: 3px 0 0; color: var(--muted); font-size: 14px; max-width: 78ch; }
+.step {
+  flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px;
+  display: grid; place-items: center;
+  background: rgba(79,209,181,.12); color: var(--teal);
+  border: 1px solid rgba(79,209,181,.3);
+  font-weight: 700; font-size: 14px; font-family: var(--mono);
+}
+
+.grid.two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.field { display: flex; flex-direction: column; min-width: 0; }
+.label { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); margin-bottom: 8px; }
+.small { font-size: 12.5px; color: var(--dim); }
+
+.drop {
+  border: 1.5px dashed var(--line-2);
+  border-radius: 12px;
+  padding: 22px;
+  text-align: center;
+  color: var(--muted);
+  cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  transition: border-color .15s, background .15s;
+  background: rgba(255,255,255,.012);
+}
+.drop:hover, .drop:focus-visible, .drop.over { border-color: var(--teal); background: rgba(79,209,181,.06); color: var(--ink); }
+.drop strong { color: var(--ink); }
+.file-line { font-family: var(--mono); font-size: 13px; color: var(--teal); margin: 10px 0 0; }
+
+textarea, select, input[type="text"] {
+  width: 100%;
+  background: #0c141b;
+  color: var(--ink);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-family: var(--mono);
+  font-size: 13.5px;
+  line-height: 1.6;
+  resize: vertical;
+}
+textarea:focus, select:focus { outline: 2px solid rgba(79,209,181,.45); outline-offset: 1px; border-color: var(--teal); }
+select { font-family: var(--sans); font-size: 13px; width: auto; }
+
+.row { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+.row.between { justify-content: space-between; }
+
+.btn {
+  appearance: none;
+  border: 1px solid var(--line-2);
+  background: #16222c;
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 10px 16px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform .06s, background .15s, border-color .15s;
+}
+.btn:hover { background: #1b2a36; border-color: var(--line-2); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary {
+  background: linear-gradient(180deg, #5fe0c4, #3fbfa4);
+  color: #062621; border-color: #57d6bb;
+  box-shadow: 0 8px 22px -14px var(--teal);
+}
+.btn.primary:hover { background: linear-gradient(180deg, #6cebcf, #47c9ad); }
+.btn.ghost { background: transparent; }
+.btn[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); }
+.actions { display: flex; align-items: center; gap: 12px; margin-top: 20px; flex-wrap: wrap; }
+
+.srt-box { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 18px; }
+
+/* ---- waveform ---- */
+#wave, #stage {
+  width: 100%; height: auto; display: block;
+  border-radius: 12px; background: #0a1117; border: 1px solid var(--line);
+}
+.legend { display: flex; gap: 18px; margin-top: 10px; font-size: 12px; color: var(--dim); flex-wrap: wrap; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -2px; }
+.sw.speech { background: rgba(79,209,181,.5); }
+.sw.noise { background: #22303d; }
+.sw.cue { background: var(--amber); }
+
+.stats { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.stat {
+  background: rgba(255,255,255,.025);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 14px;
+  min-width: 128px;
+}
+.stat b { display: block; font-size: 20px; font-family: var(--mono); letter-spacing: -.02em; }
+.stat span { font-size: 11.5px; color: var(--dim); letter-spacing: .04em; text-transform: uppercase; }
+.stat.ok b { color: var(--teal); }
+.stat.warn b { color: var(--amber); }
+.stat.bad b { color: var(--red); }
+
+/* ---- verdict ---- */
+.verdict { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.verdict .big {
+  font-size: 15px; font-weight: 650; padding: 10px 16px; border-radius: 10px;
+  border: 1px solid var(--line-2);
+}
+.verdict .big.bad { border-color: rgba(255,107,107,.45); background: rgba(255,107,107,.09); color: #ffc4c4; }
+.verdict .big.ok { border-color: rgba(79,209,181,.45); background: rgba(79,209,181,.09); color: #b6f2e4; }
+
+/* ---- cue table ---- */
+.table-wrap { max-height: 430px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; margin-top: 14px; }
+table.cues { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.cues thead th {
+  position: sticky; top: 0; z-index: 2;
+  background: #0e1720; color: var(--dim);
+  text-align: left; font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+  padding: 10px 12px; border-bottom: 1px solid var(--line);
+}
+table.cues td { padding: 9px 12px; border-bottom: 1px solid rgba(34,48,61,.6); vertical-align: top; }
+table.cues td:nth-child(1) { color: var(--dim); font-family: var(--mono); font-size: 12px; }
+table.cues td:nth-child(2), table.cues td:nth-child(3) { font-family: var(--mono); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+table.cues td:nth-child(4) { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+table.cues td.cap { color: #dbe6f0; }
+table.cues tr.bad td { background: rgba(255,107,107,.055); }
+table.cues tr.soft td { background: rgba(255,182,72,.05); }
+.cps-bad { color: var(--red); font-weight: 700; }
+.cps-ok { color: var(--teal); }
+.cps-soft { color: var(--amber); }
+
+/* ---- timeline ---- */
+.timeline { position: relative; height: 46px; margin-top: 6px; border-radius: 8px; background: #0a1117; border: 1px solid var(--line); overflow: hidden; }
+.tl-cue {
+  position: absolute; top: 12px; bottom: 12px; border-radius: 3px;
+  background: rgba(255,182,72,.55); border: 1px solid rgba(255,182,72,.8);
+}
+.tl-cue.bad { background: rgba(255,107,107,.5); border-color: rgba(255,107,107,.85); }
+
+/* ---- issues ---- */
+.issues { margin-top: 16px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.015); }
+.issues summary { cursor: pointer; padding: 12px 16px; font-weight: 600; font-size: 14px; }
+.issues ul { margin: 0; padding: 0 16px 14px 34px; color: var(--muted); font-size: 13.5px; }
+.issues li { margin: 5px 0; }
+.issues code { color: var(--amber); font-family: var(--mono); font-size: 12px; }
+
+/* ---- player ---- */
+.screen { position: relative; border-radius: 12px; overflow: hidden; background: #060a0e; border: 1px solid var(--line); }
+.screen #video { width: 100%; display: block; }
+.captions {
+  position: absolute; left: 0; right: 0; bottom: 52px;
+  text-align: center; padding: 0 48px; pointer-events: none;
+  font-size: 34px; line-height: 1.25; font-weight: 650;
+  text-shadow: 0 2px 10px #000, 0 0 3px #000;
+  letter-spacing: .01em;
+}
+.captions .line { display: block; }
+.captions .w { color: #ffffff; }
+.captions .w.on { color: var(--teal); }
+.screen-foot {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 52px;
+  display: flex; align-items: center; gap: 14px; padding: 0 14px;
+  background: linear-gradient(180deg, transparent, rgba(0,0,0,.75));
+}
+.btn.play {
+  width: 38px; height: 38px; border-radius: 50%; padding: 0;
+  display: grid; place-items: center; font-size: 14px;
+  background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.25);
+}
+.clock { font-family: var(--mono); font-size: 12.5px; color: #cfdae5; }
+
+/* ---- method ---- */
+.steps { margin: 0 0 20px; padding-left: 22px; color: #c6d3df; font-size: 14.5px; }
+.steps li { margin: 10px 0; }
+.steps strong { color: var(--teal); }
+table.limits { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 18px; }
+table.limits caption { text-align: left; color: var(--dim); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; padding-bottom: 8px; }
+table.limits th, table.limits td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+table.limits th { color: var(--dim); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+table.limits td:nth-child(2), table.limits td:nth-child(3) { font-family: var(--mono); color: var(--teal); }
+table.limits td:nth-child(4) { color: var(--muted); }
+.measure h3 { font-size: 15px; margin: 6px 0 4px; }
+.credits { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+
+.foot { border-top: 1px solid var(--line); margin-top: 30px; padding: 22px 0 40px; color: var(--dim); font-size: 12.5px; }
+.foot .wrap { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dot { color: var(--line-2); }
+
+@media (max-width: 860px) {
+  .wrap { width: calc(100% - 28px); }
+  .grid.two { grid-template-columns: 1fr; }
+  .promise { grid-template-columns: 1fr; }
+  .brand h1 { font-size: 17px; }
+  .claims { display: none; }
+  .captions { font-size: 20px; padding: 0 16px; bottom: 48px; }
+  .panel { padding: 18px; }
+  .lede { font-size: 16.5px; }
+}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#work">Skip to the tool</a>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="34" height="34" role="img" aria-label="Syllable">
+          <rect x="2" y="2" width="44" height="44" rx="11" fill="none" stroke="currentColor" stroke-width="2.5"/>
+          <rect x="10" y="20" width="4" height="8" rx="2" fill="currentColor"/>
+          <rect x="17" y="14" width="4" height="20" rx="2" fill="currentColor"/>
+          <rect x="24" y="9" width="4" height="30" rx="2" fill="currentColor"/>
+          <rect x="31" y="16" width="4" height="16" rx="2" fill="currentColor"/>
+          <rect x="38" y="21" width="3" height="6" rx="1.5" fill="currentColor"/>
+        </svg>
+      </span>
+      <div>
+        <h1>Syllable</h1>
+        <p class="tag">Captions in time with the script you already wrote.</p>
+      </div>
+    </div>
+    <ul class="claims">
+      <li>No upload</li>
+      <li>No account</li>
+      <li>No API key</li>
+      <li>Runs on the page</li>
+    </ul>
+  </div>
+</header>
+
+<main class="wrap" id="work">
+
+  <section class="intro">
+    <p class="lede">
+      Most captioning tools try to <em>hear</em> your words and guess what you said. You already know
+      what you said — you wrote it. Syllable uses your script for the text and the recording for the
+      timing: it finds the stretches where you were speaking, lays your sentences over that speaking
+      time syllable by syllable, then checks every caption against the readability limits broadcasters
+      publish. The result is a subtitle file whose words you never have to proofread.
+    </p>
+    <div class="promise">
+      <div><strong>Your audio stays here.</strong> Decoding, detection and timing all happen in this page. There is no upload step and no server to upload to.</div>
+      <div><strong>Wrong words are impossible.</strong> The text comes from your script, not from a transcript, so a name or a number cannot come back mangled.</div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-input">
+    <div class="panel-head">
+      <span class="step">1</span>
+      <div>
+        <h2>Recording and script</h2>
+        <p class="hint">A voice memo, a video, a podcast take — anything the browser can decode. Then paste exactly what was said.</p>
+      </div>
+    </div>
+
+    <div class="grid two">
+      <div class="field">
+        <label class="label" for="file">Recording</label>
+        <div id="drop" class="drop" tabindex="0" role="button" aria-describedby="drop-help">
+          <input id="file" type="file" accept="audio/*,video/*" hidden />
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div><strong>Drop a file</strong> or press to choose</div>
+          <div class="small" id="drop-help">mp3, wav, m4a, mp4, webm — nothing is uploaded</div>
+        </div>
+        <p class="file-line" id="file-line" hidden></p>
+        <div class="row">
+          <button class="btn ghost" id="sample">Load the sample take</button>
+          <span class="small" id="sample-credit"></span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="label" for="script">What you said</label>
+        <textarea id="script" rows="9" spellcheck="false" placeholder="Paste the script you read. Sentences and paragraph breaks help: Syllable puts a caption break where your sentence ends."></textarea>
+        <div class="row between">
+          <label class="small" for="lang">Readability profile</label>
+          <select id="lang">
+            <option value="en">Latin script — 42 characters/line, 20 cps</option>
+            <option value="ko">Korean — 20 characters/line, 15 cps</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn primary" id="run" disabled>Build captions</button>
+      <button class="btn ghost" id="mode-srt" aria-pressed="false">Check an existing .srt instead</button>
+      <span class="small" id="run-hint">Load a recording and paste the script to start.</span>
+    </div>
+
+    <div class="srt-box" id="srt-input" hidden>
+      <label class="label" for="srt-text">Existing subtitle file</label>
+      <textarea id="srt-text" rows="7" spellcheck="false" placeholder="1&#10;00:00:01,000 --> 00:00:03,200&#10;Paste an .srt or .vtt here to have it checked and repaired."></textarea>
+      <div class="actions">
+        <button class="btn primary" id="run-srt">Check and repair</button>
+        <button class="btn ghost" id="load-messy">Load a messy auto-transcript</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-map" hidden>
+    <div class="panel-head">
+      <span class="step">2</span>
+      <div>
+        <h2>Where the talking is</h2>
+        <p class="hint">Frame energy in dBFS, a noise floor taken from the quiet 20% of the file, and two thresholds so a pause is a pause.</p>
+      </div>
+    </div>
+    <canvas id="wave" width="1600" height="220" aria-label="Waveform with detected speech highlighted"></canvas>
+    <div class="legend">
+      <span><i class="sw speech"></i>speech found</span>
+      <span><i class="sw noise"></i>below the entry threshold</span>
+      <span><i class="sw cue"></i>caption</span>
+    </div>
+    <div class="stats" id="map-stats"></div>
+  </section>
+
+  <section class="panel" id="panel-cues" hidden>
+    <div class="panel-head">
+      <span class="step">3</span>
+      <div>
+        <h2>Captions</h2>
+        <p class="hint" id="cues-hint">One row per caption, with the reading speed it demands.</p>
+      </div>
+    </div>
+
+    <div class="verdict" id="verdict"></div>
+
+    <div class="timeline" id="timeline" hidden></div>
+
+    <div class="table-wrap">
+      <table class="cues">
+        <thead>
+          <tr><th scope="col">#</th><th scope="col">In</th><th scope="col">Out</th><th scope="col">CPS</th><th scope="col">Caption</th></tr>
+        </thead>
+        <tbody id="cue-body"></tbody>
+      </table>
+    </div>
+
+    <div class="actions">
+      <button class="btn primary" id="fix" hidden>Repair the flagged captions</button>
+      <button class="btn ghost" id="download-srt" hidden>Download .srt</button>
+      <button class="btn ghost" id="download-vtt" hidden>Download .vtt</button>
+      <button class="btn ghost" id="copy" hidden>Copy .srt</button>
+    </div>
+    <p class="small" id="fix-note" hidden></p>
+
+    <details class="issues" id="issues" hidden>
+      <summary id="issues-summary">What the checks found</summary>
+      <ul id="issue-list"></ul>
+    </details>
+  </section>
+
+  <section class="panel" id="panel-player" hidden>
+    <div class="panel-head">
+      <span class="step">4</span>
+      <div>
+        <h2>Watch it work</h2>
+        <p class="hint">The same timings, played back with the word being spoken lit up. Click the screen to jump.</p>
+      </div>
+    </div>
+    <div class="screen" id="screen">
+      <canvas id="stage" width="1600" height="900"></canvas>
+      <video id="video" playsinline muted hidden></video>
+      <div class="captions" id="captions" aria-live="off"></div>
+      <div class="screen-foot">
+        <button class="btn play" id="play" aria-label="Play">▶</button>
+        <span class="clock" id="clock">0:00 / 0:00</span>
+      </div>
+    </div>
+    <audio id="audio" preload="auto" hidden></audio>
+  </section>
+
+  <section class="panel method" id="panel-method">
+    <div class="panel-head">
+      <span class="step">§</span>
+      <div>
+        <h2>How it decides</h2>
+        <p class="hint">Four steps, all of them arithmetic you can read in the source.</p>
+      </div>
+    </div>
+    <ol class="steps">
+      <li><strong>Speech map.</strong> 20 ms frames, RMS in dBFS, hop 10 ms. The noise floor is the 20th percentile of the file; a frame enters speech 38% of the way from that floor to the file's loud level and leaves at 20%, which is how a breath inside a word does not split it. Segments under 90 ms go, pauses under 140 ms close up, and each edge is padded 35 ms because the ear hears the phoneme before the frame turns loud.</li>
+      <li><strong>Sentences over speaking time.</strong> Pauses are removed from the clock, so a sentence is spread across the time someone was actually talking. Each word's share is its syllable count — Hangul blocks, vowel groups for Latin, digits read as numbers.</li>
+      <li><strong>Snap to the pause.</strong> A sentence boundary that lands within 450 ms of a real pause moves onto it. That single rule is worth more than any of the weights; the measurement below shows how much.</li>
+      <li><strong>Readability.</strong> Two lines, a character budget per line, a reading-speed ceiling, 0.85 s minimum on screen, 5 s maximum, and at least 83 ms of air between captions. The repair pass splits a caption that is too fast or too wide at a word boundary, re-wraps it, borrows time from the pause, and never lets two captions touch.</li>
+    </ol>
+
+    <table class="limits">
+      <caption>Limits used, and where they come from</caption>
+      <thead><tr><th scope="col">Rule</th><th scope="col">Latin</th><th scope="col">Korean</th><th scope="col">Source</th></tr></thead>
+      <tbody>
+        <tr><td>Characters per line</td><td>42</td><td>20</td><td>BBC subtitle guidelines; Netflix Korean style guide</td></tr>
+        <tr><td>Lines on screen</td><td>2</td><td>2</td><td>both</td></tr>
+        <tr><td>Reading speed</td><td>20 cps</td><td>15 cps</td><td>Netflix timed-text style guide</td></tr>
+        <tr><td>Minimum duration</td><td>0.85 s</td><td>0.85 s</td><td>Netflix TTSG (5/6 s)</td></tr>
+        <tr><td>Maximum duration</td><td>5 s</td><td>5 s</td><td>house rule, kept under the 7 s ceiling</td></tr>
+        <tr><td>Gap between captions</td><td>83 ms</td><td>83 ms</td><td>two frames at 24 fps</td></tr>
+      </tbody>
+    </table>
+
+    <div class="measure" id="measure">
+      <h3>What was measured</h3>
+      <p class="small">Numbers come from <code>tools/evaluate.py</code>, which builds clips with known word boundaries and compares what the tool produced with the truth. Run it yourself.</p>
+      <div id="measure-table" class="stats"></div>
+    </div>
+
+    <p class="small credits">
+      Sample take: the first 32 seconds of the Gettysburg Address, read by Michael Scherer (LibriVox,
+      public domain) — see README for the source.
+      Built for the Silicon Valley Buildathon, December 2026. MIT licensed.
+    </p>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Syllable</span>
+    <span class="dot">·</span>
+    <span>No upload, no account, no model — the page is the program.</span>
+  </div>
+</footer>
+
+<script>
+/* data/sample.js */
+/* The sample take shipped with the page.
+ *
+ * Audio: the opening of "LibriVox - Everrett Copy of the Gettysburg Address",
+ * read by Michael Scherer (Americanaphonic), released into the public domain and
+ * hosted on Wikimedia Commons. 32 seconds from the first word, trimmed and
+ * faded; nothing else was changed.
+ *
+ * The script is the passage that recording reads — the first two sentences of
+ * the Everett copy of the address — so what you see on screen is what the voice
+ * actually says. It is here so the page has something real to work with before
+ * you trust it with your own voice.
+ */
+window.SAMPLE = {
+  title: 'Gettysburg Address — the first two sentences',
+  credit: 'Public domain, LibriVox: read by Michael Scherer (Wikimedia Commons), 32 s',
+  profile: 'en',
+  script: 'Four score and seven years ago our fathers brought forth upon this continent, a new nation, ' +
+    'conceived in Liberty, and dedicated to the proposition that all men are created equal. ' +
+    'Now we are engaged in a great civil war, testing whether that nation, or any nation so conceived ' +
+    'and so dedicated, can long endure.'
+};
+
+</script>
+<script>
+/* data/messy-sample.js */
+/* A caption file of the kind an automatic transcriber hands back:
+ * one long line per breath, three lines on screen, half-second cues for whole
+ * sentences, and captions that touch each other. Used by the "load a messy
+ * auto-transcript" button so the checker can be seen doing its job. */
+window.MESSY_SRT = [
+  '1', '00:00:00,000 --> 00:00:02,100',
+  'so the first thing I want to say about captions is that they are not a transcript they are a reading experience and',
+  '',
+  '2', '00:00:02,100 --> 00:00:02,600',
+  'that distinction matters more than it sounds like it should',
+  '',
+  '3', '00:00:02,600 --> 00:00:04,800',
+  'nobody reads forty characters a second, and nobody reads three lines at once, and',
+  '',
+  '4', '00:00:04,800 --> 00:00:09,900',
+  'yet that is exactly what happens when you take the words a person said and pour them into the timeline without thinking about how they will be read on a phone in a bus',
+  '',
+  '5', '00:00:09,900 --> 00:00:10,200',
+  'so',
+  '',
+  '6', '00:00:10,200 --> 00:00:12,000',
+  'the fix is mostly arithmetic: how many characters, how many seconds, how much air between captions',
+  '',
+  '7', '00:00:12,000 --> 00:00:12,900',
+  'and where the line breaks go, which people forget about',
+  '',
+  '8', '00:00:12,900 --> 00:00:18,500',
+  'a break in the wrong place turns one sentence into two half sentences, and the eye trips over it every single time, so the break has to land where the speaker would breathe',
+  '',
+  '9', '00:00:18,500 --> 00:00:19,000',
+  'anyway',
+  '',
+  '10', '00:00:18,800 --> 00:00:21,000',
+  'that is the whole argument, and it is why this tool exists in the first place, and it is why the checks run on every caption',
+  '',
+  '11', '00:00:21,000 --> 00:00:21,400',
+  'thanks for listening',
+  ''
+].join('\n');
+
+</script>
+<script>
+/* data/measurement.js */
+/* Generated by tools/evaluate.py — do not edit by hand. */
+window.MEASUREMENT = [
+  {
+    "value": "32 ms",
+    "label": "median word-timing error",
+    "sub": "330 words over 12 takes",
+    "cls": "ok"
+  },
+  {
+    "value": "64 ms",
+    "label": "90th-percentile error",
+    "sub": "the worst tenth",
+    "cls": ""
+  },
+  {
+    "value": "44 ms",
+    "label": "sentence edge, pause-snapped",
+    "sub": "without snapping: 588 ms",
+    "cls": "ok"
+  },
+  {
+    "value": "45 ms",
+    "label": "speech-edge error",
+    "sub": "against known onsets",
+    "cls": ""
+  },
+  {
+    "value": "3",
+    "label": "reading-speed problems left",
+    "sub": "from 33 in 35 captions of fast speech",
+    "cls": "ok"
+  }
+];
+
+</script>
+<script>
+/* src/vad.js */
+/* Syllable — speech segment detection (VAD).
+ *
+ * Turns a mono sample buffer into the stretches where someone is talking.
+ * The rule is deliberately plain arithmetic: frame energy in dBFS, a noise
+ * floor taken from the quiet end of the file, two thresholds with hysteresis,
+ * and a few duration rules. No model, no network, nothing to download.
+ */
+(function (root) {
+  'use strict';
+
+  var DEFAULTS = {
+    frameMs: 20,
+    hopMs: 10,
+    enterDb: 0.38,      // share of the distance between noise floor and speech level
+    exitDb: 0.20,
+    minSpeechMs: 90,
+    minSilenceMs: 140,
+    mergeGapMs: 240,
+    padMs: 35,
+    minPeakDb: -66,
+    floorDb: -70
+  };
+
+  function frameEnergies(samples, sampleRate, opts) {
+    var frame = Math.max(1, Math.round(sampleRate * opts.frameMs / 1000));
+    var hop = Math.max(1, Math.round(sampleRate * opts.hopMs / 1000));
+    var n = samples.length;
+    var count = n < frame ? 0 : 1 + Math.floor((n - frame) / hop);
+    var db = new Float64Array(count);
+    for (var i = 0; i < count; i++) {
+      var off = i * hop, sum = 0;
+      for (var j = 0; j < frame; j++) {
+        var v = samples[off + j];
+        sum += v * v;
+      }
+      db[i] = 20 * Math.log10(Math.sqrt(sum / frame) + 1e-9);
+    }
+    return { db: db, hopSec: hop / sampleRate, frameSec: frame / sampleRate };
+  }
+
+  function percentile(db, p) {
+    if (!db.length) return -180;
+    var sorted = Array.prototype.slice.call(db).sort(function (a, b) { return a - b; });
+    var idx = Math.min(sorted.length - 1, Math.max(0, Math.round(p * (sorted.length - 1))));
+    return sorted[idx];
+  }
+
+  function median(db) { return percentile(db, 0.5); }
+
+  function detect(samples, sampleRate, options) {
+    var opts = {};
+    for (var k in DEFAULTS) opts[k] = DEFAULTS[k];
+    if (options) for (var q in options) if (options[q] !== undefined) opts[q] = options[q];
+
+    var fe = frameEnergies(samples, sampleRate, opts);
+    var db = fe.db;
+    if (!db.length) {
+      return { segments: [], noiseDb: -180, speechDb: -180, frames: 0, duration: samples.length / sampleRate };
+    }
+
+    var noiseDb = Math.max(opts.floorDb, percentile(db, 0.20));
+    var speechDb = percentile(db, 0.95);
+    var range = speechDb - noiseDb;
+    var peak = percentile(db, 1.0);
+    var out = { noiseDb: noiseDb, speechDb: speechDb, frames: db.length, duration: samples.length / sampleRate };
+
+    // Too little contrast in the file: there is no speech to find, only a flat floor.
+    if (range < 6 || peak < opts.minPeakDb) {
+      out.segments = [];
+      out.reason = range < 6 ? 'no-contrast' : 'too-quiet';
+      return out;
+    }
+
+    var enter = noiseDb + Math.max(6, range * opts.enterDb);
+    var exit = noiseDb + Math.max(4, range * opts.exitDb);
+    out.enterDb = enter;
+    out.exitDb = exit;
+
+    var minSpeech = opts.minSpeechMs / 1000;
+    var minSilence = opts.minSilenceMs / 1000;
+    var hopSec = fe.hopSec;
+    var segments = [];
+    var inSpeech = false;
+    var start = 0;
+    var lastLoud = 0;
+
+    for (var i = 0; i < db.length; i++) {
+      var t = i * hopSec;
+      var loud = db[i] >= enter;
+      if (!inSpeech) {
+        if (loud) { inSpeech = true; start = t; lastLoud = t; }
+      } else {
+        if (db[i] >= exit) lastLoud = t;
+        // close the segment only after a real stretch below the exit threshold
+        if (t - lastLoud >= minSilence) {
+          var end = lastLoud + fe.frameSec;
+          if (end - start >= minSpeech) {
+            segments.push({ start: start, end: end });
+          }
+          inSpeech = false;
+        }
+      }
+    }
+    if (inSpeech) {
+      var finalEnd = lastLoud + fe.frameSec;
+      if (finalEnd - start >= minSpeech) segments.push({ start: start, end: finalEnd });
+    }
+
+    // Bridge the tiny holes a consonant or a breath leaves inside one utterance.
+    var mergeGap = opts.mergeGapMs / 1000;
+    var merged = [];
+    for (var s = 0; s < segments.length; s++) {
+      var seg = segments[s];
+      var prev = merged[merged.length - 1];
+      if (prev && seg.start - prev.end <= mergeGap) {
+        prev.end = Math.max(prev.end, seg.end);
+      } else {
+        merged.push({ start: seg.start, end: seg.end });
+      }
+    }
+
+    // Pad each side a little: people hear the first phoneme before the frame turns loud.
+    var pad = opts.padMs / 1000;
+    var duration = samples.length / sampleRate;
+    for (var m = 0; m < merged.length; m++) {
+      merged[m].start = Math.max(0, merged[m].start - pad);
+      merged[m].end = Math.min(duration, merged[m].end + pad);
+    }
+    // Padding must not close a real pause between two utterances.
+    for (var c = 1; c < merged.length; c++) {
+      if (merged[c].start < merged[c - 1].end) {
+        var mid = (merged[c - 1].end + merged[c].start) / 2;
+        merged[c - 1].end = mid;
+        merged[c].start = mid;
+      }
+    }
+
+    out.segments = merged;
+    out.speechSec = merged.reduce(function (a, g) { return a + (g.end - g.start); }, 0);
+    return out;
+  }
+
+  function toEnvelope(samples, sampleRate, buckets) {
+    var fe = frameEnergies(samples, sampleRate, { frameMs: 20, hopMs: 20 });
+    var n = fe.db.length;
+    var per = Math.max(1, Math.ceil(n / buckets));
+    var peaks = [], means = [];
+    for (var b = 0; b < n; b += per) {
+      var top = -180, sum = 0, count = 0;
+      for (var i = b; i < Math.min(n, b + per); i++) {
+        if (fe.db[i] > top) top = fe.db[i];
+        sum += fe.db[i]; count++;
+      }
+      peaks.push(top);
+      means.push(count ? sum / count : -180);
+    }
+    return { peaks: peaks, means: means, noiseDb: percentile(fe.db, 0.2) };
+  }
+
+  root.SyllableVAD = {
+    DEFAULTS: DEFAULTS,
+    detect: detect,
+    frameEnergies: frameEnergies,
+    toEnvelope: toEnvelope,
+    percentile: percentile,
+    median: median
+  };
+}(typeof globalThis !== 'undefined' ? globalThis : this));
+
+</script>
+<script>
+/* src/align.js */
+/* Syllable — putting a written script on the clock.
+ *
+ * The input is a script the speaker already wrote and the stretches of audio
+ * where they were talking. The output is one start and end time per word.
+ *
+ * The idea is that people speak roughly one syllable at a time, so a word's
+ * share of a sentence is close to its share of syllables. Sentences are laid
+ * over the *speaking* time only (pauses are skipped), and a sentence boundary
+ * is pulled onto a real pause when one is nearby.
+ */
+(function (root) {
+  'use strict';
+
+  var DEFAULTS = {
+    maxChars: 20,        // per line; 20 for Korean, ~42 for Latin scripts
+    maxLines: 2,
+    maxCueSec: 5.0,
+    minCueSec: 0.85,
+    pauseBreakSec: 0.55, // a cue never steps across a pause longer than this
+    snapSec: 0.45,       // how far a sentence edge may move to land on a pause
+    snap: true,
+    fileSec: 0,          // length of the recording, when the caller knows it
+    minWordSec: 0.06
+  };
+
+  function merge(a, b) {
+    var o = {}, k;
+    for (k in a) o[k] = a[k];
+    if (b) for (k in b) if (b[k] !== undefined) o[k] = b[k];
+    return o;
+  }
+
+  /* ---- syllables -------------------------------------------------------- */
+
+  var HANGUL = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/g;
+  var DIGIT_READING = {
+    '0': 2, '1': 2, '2': 2, '3': 2, '4': 2, '5': 2, '6': 2, '7': 2, '8': 2, '9': 2
+  };
+
+  function syllables(word) {
+    if (!word) return 1;
+    var text = String(word);
+    var count = 0;
+    var hangul = text.match(HANGUL);
+    if (hangul) count += hangul.length;
+
+    var digits = text.match(/[0-9]/g);
+    if (digits) {
+      // Digits are read aloud, and a run of them is read slower than one character.
+      count += digits.length * DIGIT_READING['0'] / 2 + (digits.length > 1 ? 1 : 0);
+    }
+
+    var latin = text.replace(/[^A-Za-z]+/g, ' ').trim();
+    if (latin) {
+      var groups = latin.toLowerCase().match(/[aeiouy]+/g);
+      count += groups ? groups.length : 1;
+      // An English word of six letters or more usually carries another beat.
+      if (groups && latin.length >= 9 && groups.length === 1) count += 0.5;
+    }
+
+    if (count === 0) count = 1; // punctuation-only token still takes a beat
+    // Punctuation that ends a thought is spoken as a pause, not a syllable.
+    return count;
+  }
+
+  function visibleLength(text) {
+    // Characters a viewer has to read. Spaces count: the line still occupies them.
+    return String(text).replace(/[\u200B-\u200D\uFEFF]/g, '').length;
+  }
+
+  /* ---- script -> sentences --------------------------------------------- */
+
+  var SENTENCE_END = /[.!?。？！…]['"”’)\]]*$/;
+
+  function tokenize(script) {
+    var words = String(script || '')
+      .replace(/\r/g, '')
+      .replace(/\n{2,}/g, '\n')
+      .split(/\s+/)
+      .filter(function (w) { return w.length > 0; });
+
+    var sentences = [];
+    var current = [];
+    words.forEach(function (raw, i) {
+      // A line that ends the paragraph also ends a sentence.
+      current.push({ text: raw, weight: syllables(raw), index: i });
+      var endsSentence = SENTENCE_END.test(raw);
+      if (endsSentence) {
+        sentences.push(current);
+        current = [];
+      }
+    });
+    if (current.length) sentences.push(current);
+
+    return sentences.map(function (tokens, si) {
+      return {
+        index: si,
+        tokens: tokens.map(function (t) {
+          return { text: t.text, weight: t.weight, sourceIndex: t.index };
+        }),
+        weight: tokens.reduce(function (a, t) { return a + t.weight; }, 0)
+      };
+    });
+  }
+
+  /* ---- the speaking clock ---------------------------------------------- */
+
+  function timeline(segments) {
+    var total = 0;
+    var rows = segments.map(function (s) {
+      var row = { start: s.start, end: s.end, from: total, to: total + (s.end - s.start) };
+      total += Math.max(0, s.end - s.start);
+      return row;
+    });
+    return { rows: rows, total: total };
+  }
+
+  // A position on the "speaking clock" (pauses removed) turned back into a time.
+  function offsetToTime(rows, offset) {
+    if (!rows.length) return 0;
+    if (offset <= 0) return rows[0].start;
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (offset <= r.to) return r.start + (offset - r.from);
+    }
+    return rows[rows.length - 1].end;
+  }
+
+  function boundaryTimes(segments) {
+    var out = [];
+    segments.forEach(function (s) { out.push(s.start, s.end); });
+    return out.sort(function (a, b) { return a - b; });
+  }
+
+  function nearestBoundary(times, t, tolerance) {
+    var best = null, bestDist = Infinity;
+    for (var i = 0; i < times.length; i++) {
+      var d = Math.abs(times[i] - t);
+      if (d < bestDist) { best = times[i]; bestDist = d; }
+    }
+    return bestDist <= tolerance ? best : null;
+  }
+
+  /* Place every sentence edge on a real pause at once.
+   *
+   * Each edge wants to sit where its syllable share of the speaking time says,
+   * but people do not speak every sentence at the same rate, so the pause nearest
+   * to that spot may be half a second away. Picking the cheapest set of pauses in
+   * order (a small dynamic program over the boundaries) fixes a boundary a single
+   * nearest-neighbour step would refuse to move, while the squared cost stops one
+   * slow sentence from dragging its neighbours along. */
+  function placeEdges(edges, times, tl, opts) {
+    var K = edges.length - 2;           // interior edges to place
+    if (K < 1) return null;
+    var cands = [0];
+    for (var i = 0; i < times.length; i++) {
+      var off = timeToOffset(tl.rows, times[i]);
+      if (off > 0.02 && off < tl.total - 0.02) cands.push(off);
+    }
+    cands.sort(function (a, b) { return a - b; });
+    var uniq = [];
+    for (var c = 0; c < cands.length; c++) {
+      if (!uniq.length || cands[c] - uniq[uniq.length - 1] > 0.03) uniq.push(cands[c]);
+    }
+    if (uniq.length < K) return null;
+
+    var scale = Math.max(0.5, tl.total);
+    var INF = 1e9;
+    var prev = new Array(uniq.length);
+    var back = [];
+    for (var j = 0; j < uniq.length; j++) prev[j] = Math.pow((uniq[j] - edges[1]) / scale, 2);
+    back.push(new Array(uniq.length).fill(-1));
+
+    for (var k = 2; k <= K; k++) {
+      var best = INF, bestIdx = -1;
+      var running = new Array(uniq.length);
+      var runningIdx = new Array(uniq.length);
+      for (var m = 0; m < uniq.length; m++) {
+        if (prev[m] < best) { best = prev[m]; bestIdx = m; }
+        running[m] = best;
+        runningIdx[m] = bestIdx;
+      }
+      var cur = new Array(uniq.length);
+      var bk = new Array(uniq.length);
+      for (var n = 0; n < uniq.length; n++) {
+        // a boundary must sit strictly after the one before it
+        var from = n > 0 ? n - 1 : -1;
+        var base = from >= 0 ? running[from] : INF;
+        var parent = from >= 0 ? runningIdx[from] : -1;
+        cur[n] = base + Math.pow((uniq[n] - edges[k]) / scale, 2);
+        bk[n] = parent;
+      }
+      back.push(bk);
+      prev = cur;
+    }
+
+    var lastBest = 0;
+    for (var z = 1; z < uniq.length; z++) if (prev[z] < prev[lastBest]) lastBest = z;
+    if (!isFinite(prev[lastBest]) || prev[lastBest] >= INF) return null;
+
+    var chosen = new Array(K);
+    var idx = lastBest;
+    for (var step = K; step >= 2; step--) {
+      chosen[step - 1] = uniq[idx];
+      idx = back[step - 1][idx];
+      if (idx < 0 && step > 2) return null;
+    }
+    chosen[0] = uniq[idx >= 0 ? idx : 0];
+
+    var out = [0];
+    for (var s = 0; s < K; s++) out.push(chosen[s]);
+    out.push(tl.total);
+    return out;
+  }
+
+  /* ---- words on the clock ---------------------------------------------- */
+
+  function distribute(tokens, from, to, speechRows) {
+    // Spread the tokens over the parts of [from, to] where somebody is speaking.
+    var totalWeight = tokens.reduce(function (a, t) { return a + t.weight; }, 0) || tokens.length;
+    var pieces = [];
+    speechRows.forEach(function (r) {
+      var a = Math.max(r.start, from);
+      var b = Math.min(r.end, to);
+      if (b - a > 0.04) pieces.push({ start: a, end: b, len: b - a });
+    });
+    if (!pieces.length) pieces = [{ start: from, end: to, len: Math.max(0.001, to - from) }];
+
+    var totalLen = pieces.reduce(function (a, p) { return a + p.len; }, 0) || 0.001;
+    var out = [];
+    var acc = 0;
+    var weightsDone = 0;
+    var pieceIndex = 0;
+    var pieceUsed = 0;
+
+    tokens.forEach(function (tok) {
+      var w = tok.weight / totalWeight;
+      var startShare = acc;
+      var endShare = acc + w;
+      acc = endShare;
+      weightsDone += tok.weight;
+
+      var start = shareToTime(pieces, totalLen, startShare);
+      var end = shareToTime(pieces, totalLen, endShare);
+      if (end - start < 0.05) end = Math.min(to, start + 0.05);
+      if (end > to) end = to;
+      out.push({ text: tok.text, weight: tok.weight, start: start, end: Math.max(start, end) });
+    });
+    void weightsDone; void pieceIndex; void pieceUsed;
+    return out;
+  }
+
+  function shareToTime(pieces, totalLen, share) {
+    var target = share * totalLen;
+    var acc = 0;
+    for (var i = 0; i < pieces.length; i++) {
+      if (target <= acc + pieces[i].len) return pieces[i].start + (target - acc);
+      acc += pieces[i].len;
+    }
+    return pieces[pieces.length - 1].end;
+  }
+
+  function alignWords(script, segments, options) {
+    var opts = merge(DEFAULTS, options);
+    var sentences = tokenize(script);
+    if (!sentences.length || !segments.length) {
+      return { words: [], cues: [], sentences: sentences.length, snapped: 0, speechSec: 0 };
+    }
+
+    var tl = timeline(segments);
+    var totalWeight = sentences.reduce(function (a, s) { return a + s.weight; }, 0) || sentences.length;
+
+    // Where each sentence should begin and end, in speaking time.
+    var edges = [0];
+    var cum = 0;
+    sentences.forEach(function (s) {
+      cum += s.weight;
+      edges.push(tl.total * cum / totalWeight);
+    });
+
+    // Pull interior edges onto real pauses when one is close by, choosing the
+    // whole set at once so a slow speaker cannot push one boundary far off.
+    var times = boundaryTimes(segments);
+    var snapped = 0;
+    if (opts.snap && sentences.length > 1 && times.length) {
+      var picked = placeEdges(edges, times, tl, opts);
+      if (picked) {
+        for (var pi = 0; pi < picked.length; pi++) {
+          if (Math.abs(picked[pi] - edges[pi]) > 0.001) snapped++;
+        }
+        edges = picked;
+      }
+    }
+
+    var words = [];
+    for (var si = 0; si < sentences.length; si++) {
+      var from = offsetToTime(tl.rows, edges[si]);
+      var to = offsetToTime(tl.rows, edges[si + 1]);
+      if (to <= from) to = from + 0.1;
+      var placed = distribute(sentences[si].tokens, from, to, tl.rows);
+      placed.forEach(function (w) {
+        w.sentence = si;
+        w.lastInSentence = false;
+        words.push(w);
+      });
+      words[words.length - 1].lastInSentence = true;
+    }
+
+    tidy(words, opts);
+    var cues = buildCues(words, opts);
+    return {
+      words: words,
+      cues: cues,
+      sentences: sentences.length,
+      snapped: snapped,
+      speechSec: tl.total
+    };
+  }
+
+  function timeToOffset(rows, t) {
+    for (var i = 0; i < rows.length; i++) {
+      if (t <= rows[i].start) return rows[i].from;
+      if (t <= rows[i].end) return rows[i].from + (t - rows[i].start);
+    }
+    return rows.length ? rows[rows.length - 1].to : 0;
+  }
+
+  function tidy(words, opts) {
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (w.end - w.start < opts.minWordSec) w.end = w.start + opts.minWordSec;
+      if (i + 1 < words.length && w.end > words[i + 1].start) {
+        w.end = Math.max(w.start + 0.02, words[i + 1].start);
+      }
+    }
+  }
+
+  /* ---- words -> cues --------------------------------------------------- */
+
+  function joinWords(list) {
+    return list.map(function (w) { return w.text; }).join(' ');
+  }
+
+  function buildCues(words, options) {
+    var opts = merge(DEFAULTS, options);
+    var limit = opts.maxChars * opts.maxLines;
+    var cues = [];
+    var open = null;
+
+    function close() {
+      if (!open) return;
+      var lines = wrapLines(open.words, opts.maxChars, opts.maxLines);
+      cues.push({
+        start: open.words[0].start,
+        end: open.words[open.words.length - 1].end,
+        words: open.words.slice(),
+        lines: lines || [joinWords(open.words)],
+        text: joinWords(open.words)
+      });
+      open = null;
+    }
+
+    words.forEach(function (w) {
+      if (!open) {
+        open = { words: [w] };
+        return;
+      }
+      var startedAt = open.words[0].start;
+      var prev = open.words[open.words.length - 1];
+      var candidate = open.words.concat([w]);
+      var chars = visibleLength(joinWords(candidate));
+      var tooLong = chars > limit;
+      var tooSlow = w.end - startedAt > opts.maxCueSec;
+      var acrossPause = w.start - prev.end > opts.pauseBreakSec;
+      var newSentence = prev.lastInSentence && opts.preferSentenceBreak !== false;
+      var lines = wrapLines(candidate, opts.maxChars, opts.maxLines);
+      var unwrappable = !lines;
+
+      if (tooLong || tooSlow || acrossPause || newSentence || unwrappable) {
+        close();
+        open = { words: [w] };
+      } else {
+        open.words.push(w);
+      }
+    });
+    close();
+    return cues;
+  }
+
+  /* Pick the break that leaves the two lines closest in length. */
+  function wrapLines(words, maxChars, maxLines) {
+    var texts = words.map(function (w) { return w.text; });
+    var whole = texts.join(' ');
+    if (visibleLength(whole) <= maxChars) return [whole];
+    if (maxLines < 2) return null;
+
+    var best = null, bestScore = Infinity;
+    for (var i = 1; i < texts.length; i++) {
+      var a = texts.slice(0, i).join(' ');
+      var b = texts.slice(i).join(' ');
+      var la = visibleLength(a), lb = visibleLength(b);
+      if (la > maxChars || lb > maxChars) continue;
+      // Balanced lines read better than a long line and a stub.
+      var score = Math.abs(la - lb) + (lb < 4 ? 3 : 0);
+      if (/\S[,;:]$/.test(a)) score += 2;      // do not hang a comma at the break
+      if (score < bestScore) { bestScore = score; best = [a, b]; }
+    }
+    if (best) return best;
+
+    // Nothing fits in two lines: hand back the greedy wrap and let the rules complain.
+    if (maxLines >= 3) {
+      var lines = [], line = '';
+      texts.forEach(function (t) {
+        var trial = line ? line + ' ' + t : t;
+        if (visibleLength(trial) <= maxChars) line = trial;
+        else { if (line) lines.push(line); line = t; }
+      });
+      if (line) lines.push(line);
+      return lines;
+    }
+    return null;
+  }
+
+  root.SyllableAlign = {
+    DEFAULTS: DEFAULTS,
+    syllables: syllables,
+    visibleLength: visibleLength,
+    tokenize: tokenize,
+    wrapLines: wrapLines,
+    buildCues: buildCues,
+    alignWords: alignWords,
+    run: alignWords
+  };
+}(typeof globalThis !== 'undefined' ? globalThis : this));
+
+</script>
+<script>
+/* src/rules.js */
+/* Syllable — readability rules and the repair pass.
+ *
+ * The thresholds are the ones broadcasters and streaming platforms publish for
+ * subtitles: two lines at most, a character budget per line, a reading speed
+ * ceiling in characters per second, a floor and a ceiling on how long a caption
+ * may sit on screen, and a minimum gap so two captions never touch.
+ *
+ * The repair pass only does things a human subtitler would accept: it re-wraps
+ * lines at a word boundary, borrows time from the pause beside a caption, splits
+ * one that sits too long, merges two that touch, and keeps every word where the
+ * speaker said it. It never rewrites the words, and when a caption simply cannot
+ * be fixed without cutting text it says so instead of pretending.
+ */
+(function (root) {
+  'use strict';
+
+  var DEFAULTS = {
+    maxChars: 20,
+    maxLines: 2,
+    cpsLimit: 15,
+    minCueSec: 0.85,
+    maxCueSec: 5.0,
+    minGapSec: 0.083,
+    stubChars: 4,
+    fileSec: 0
+  };
+
+  var KO_PARTICLE = /^(은|는|이|가|을|를|에|에서|의|와|과|로|으로|도|만|까지|부터|처럼|보다)$/;
+  var KO_PARTICLE_END = /(은|는|이|가|을|를|에서|에게|으로|로|와|과|의|도|만|까지|부터)$/;
+
+  function merge(a, b) {
+    var o = {}, k;
+    for (k in a) o[k] = a[k];
+    if (b) for (k in b) if (b[k] !== undefined) o[k] = b[k];
+    return o;
+  }
+
+  function round(n) { return Math.round(n * 100) / 100; }
+
+  function visibleLength(text) {
+    return String(text || '').replace(/[\u200B-\u200D\uFEFF]/g, '').length;
+  }
+
+  function cueText(cue) {
+    if (cue.lines && cue.lines.length) return cue.lines.join(' ');
+    if (cue.text) return String(cue.text).replace(/\s+/g, ' ').trim();
+    if (cue.words) return cue.words.map(function (w) { return w.text; }).join(' ');
+    return '';
+  }
+
+  function wordsOf(cue, opts) {
+    if (cue.words && cue.words.length) {
+      return cue.words.map(function (w) {
+        return { text: w.text, start: w.start, end: w.end };
+      });
+    }
+    // An imported caption has no word timings; spread them so the rest of the
+    // pipeline (splitting, wrapping) has something to work with.
+    var texts = cueText(cue).split(/\s+/).filter(Boolean);
+    if (!texts.length) return [];
+    var total = texts.reduce(function (a, t) { return a + Math.max(1, String(t).length); }, 0);
+    var t0 = cue.start, dur = Math.max(0.01, cue.end - cue.start), acc = 0;
+    return texts.map(function (t) {
+      var share = Math.max(1, String(t).length) / total;
+      var s = t0 + dur * acc;
+      acc += share;
+      return { text: t, start: s, end: t0 + dur * acc };
+    });
+  }
+
+  function wrap(words, opts) {
+    var lines = root.SyllableAlign
+      ? root.SyllableAlign.wrapLines(words, opts.maxChars, opts.maxLines)
+      : null;
+    return lines;
+  }
+
+  function makeCue(words, opts) {
+    words = words.map(function (w) { return { text: w.text, start: w.start, end: w.end }; });
+    var text = words.map(function (w) { return w.text; }).join(' ');
+    var lines = wrap(words, opts) || [text];
+    return { start: words[0].start, end: words[words.length - 1].end, words: words, text: text, lines: lines };
+  }
+
+  /* ---- reading ---------------------------------------------------------- */
+
+  function analyze(cues, options) {
+    var opts = merge(DEFAULTS, options);
+    var issues = [];
+    var stats = { cues: cues.length, chars: 0, speechSec: 0, maxCps: 0, cpsSum: 0 };
+
+    cues.forEach(function (cue, i) {
+      var text = cueText(cue);
+      var chars = visibleLength(text.replace(/\s+/g, ' '));
+      var dur = cue.end - cue.start;
+      var cps = dur > 0 ? chars / dur : 999;
+      stats.chars += chars;
+      stats.speechSec += Math.max(0, dur);
+      stats.cpsSum += cps;
+      if (cps > stats.maxCps) stats.maxCps = cps;
+
+      var lines = cue.lines && cue.lines.length ? cue.lines : [text];
+      var longest = lines.reduce(function (a, l) { return Math.max(a, visibleLength(l)); }, 0);
+      var longestWord = Math.max(0, text.split(/\s+/).reduce(function (a, w) { return Math.max(a, visibleLength(w)); }, 0));
+
+      if (cps > opts.cpsLimit + 0.01) {
+        issues.push({ code: 'cps', cue: i, hard: true, value: round(cps), limit: opts.cpsLimit,
+          message: 'Reads at ' + round(cps) + ' characters a second (limit ' + opts.cpsLimit + ')' });
+      }
+      if (longest > opts.maxChars) {
+        issues.push({ code: 'line-length', cue: i, hard: longestWord <= opts.maxChars,
+          value: longest, limit: opts.maxChars,
+          message: (longestWord > opts.maxChars ? 'One word is ' + longestWord + ' characters and cannot be broken' :
+            'A line is ' + longest + ' characters (limit ' + opts.maxChars + ')') });
+      }
+      if (lines.length > opts.maxLines) {
+        issues.push({ code: 'lines', cue: i, hard: true, value: lines.length, limit: opts.maxLines,
+          message: lines.length + ' lines on screen (limit ' + opts.maxLines + ')' });
+      }
+      if (dur < opts.minCueSec - 0.001) {
+        issues.push({ code: 'short', cue: i, hard: true, value: round(dur), limit: opts.minCueSec,
+          message: 'On screen for ' + round(dur) + 's (minimum ' + opts.minCueSec + 's)' });
+      }
+      if (dur > opts.maxCueSec + 0.001) {
+        issues.push({ code: 'long', cue: i, hard: true, value: round(dur), limit: opts.maxCueSec,
+          message: 'On screen for ' + round(dur) + 's (maximum ' + opts.maxCueSec + 's)' });
+      }
+      if (i > 0) {
+        var gap = cue.start - cues[i - 1].end;
+        if (gap < -0.001) {
+          issues.push({ code: 'overlap', cue: i, hard: true, value: round(gap), limit: 0,
+            message: 'Overlaps the caption before it by ' + round(-gap) + 's' });
+        } else if (gap < opts.minGapSec - 0.001) {
+          issues.push({ code: 'gap', cue: i, hard: true, value: round(gap), limit: opts.minGapSec,
+            message: 'Only ' + round(gap) + 's of air between captions (minimum ' + opts.minGapSec + 's)' });
+        }
+      }
+      if (lines.length === 2) {
+        var l1 = lines[0].trim(), l2 = lines[1].trim();
+        var firstWord = l2.split(/\s+/)[0] || '';
+        if (KO_PARTICLE.test(firstWord) || KO_PARTICLE_END.test(l1.split(/\s+/).pop() || '')) {
+          issues.push({ code: 'weak-break', cue: i, hard: false, value: l1.slice(-4) + ' / ' + l2.slice(0, 6),
+            message: 'Line break splits a phrase ("' + l1.slice(-8) + '" / "' + l2.slice(0, 8) + '")' });
+        }
+        if (visibleLength(l2) < opts.stubChars) {
+          issues.push({ code: 'stub', cue: i, hard: false, value: visibleLength(l2),
+            message: 'Second line is only ' + visibleLength(l2) + ' characters' });
+        }
+      }
+    });
+
+    stats.meanCps = cues.length ? stats.cpsSum / cues.length : 0;
+    stats.hard = issues.filter(function (i) { return i.hard; }).length;
+    stats.soft = issues.length - stats.hard;
+    return { issues: issues, stats: stats };
+  }
+
+  /* ---- repair ----------------------------------------------------------- */
+
+  function chars(cue) { return visibleLength(cueText(cue)); }
+  function dur(cue) { return Math.max(0, cue.end - cue.start); }
+  function cps(cue) { return chars(cue) / Math.max(0.001, dur(cue)); }
+
+  function autofix(input, options) {
+    var opts = merge(DEFAULTS, options);
+    var before = analyze(input, opts);
+    var cues = input.map(function (c) {
+      return makeCue(wordsOf(c, opts), opts);
+    });
+    cues.sort(function (a, b) { return a.start - b.start; });
+    var changes = [];
+
+    // 1. Two captions touching with almost no air: keep them together.
+    var merged = [cues[0]];
+    for (var i = 1; i < cues.length; i++) {
+      var prev = merged[merged.length - 1];
+      var gap = cues[i].start - prev.end;
+      var together = prev.words.concat(cues[i].words);
+      if (gap < opts.minGapSec * 1.5 &&
+          cues[i].end - prev.start <= opts.maxCueSec &&
+          chars({ lines: [together.map(function (w) { return w.text; }).join(' ')] }) <= opts.maxChars * opts.maxLines) {
+        merged[merged.length - 1] = makeCue(together, opts);
+        changes.push({ code: 'gap', action: 'merge', detail: 'two touching captions became one' });
+      } else {
+        merged.push(cues[i]);
+      }
+    }
+    cues = merged;
+
+    // 2. Re-wrap every caption at a word boundary.
+    cues.forEach(function (cue) {
+      var lines = wrap(cue.words, opts);
+      if (lines && lines.join(' ') !== cue.lines.join(' ')) {
+        cue.lines = lines;
+        changes.push({ code: 'line-length', action: 're-wrap', detail: 'lines balanced at a word boundary' });
+      }
+    });
+
+    // 3. Borrow time from the pause beside a caption that is short or too fast.
+    for (var e = 0; e < cues.length; e++) {
+      var c = cues[e];
+      var limit = (opts.fileSec && opts.fileSec > 0) ? opts.fileSec : Infinity;
+      var nextStart = e + 1 < cues.length ? cues[e + 1].start - opts.minGapSec : limit;
+      var wanted = Math.max(
+        opts.minCueSec,
+        cps(c) > opts.cpsLimit ? (chars(c) / opts.cpsLimit) : 0
+      );
+      var room = Math.min(nextStart, c.start + opts.maxCueSec) - c.end;
+      var add = Math.min(Math.max(0, wanted - dur(c)), Math.max(0, room));
+      if (add > 0.005) {
+        c.end += add;
+        changes.push({ code: dur(c) < opts.minCueSec ? 'short' : 'cps', action: 'extend',
+          detail: 'held ' + round(add) + 's longer into the pause' });
+      }
+    }
+
+    // 4. A caption that sits too long is split at a word boundary.
+    var split = [];
+    cues.forEach(function (c) {
+      if (dur(c) > opts.maxCueSec && c.words.length > 1) {
+        var halves = splitBalanced(c.words, opts);
+        if (halves) {
+          split.push(makeCue(halves[0], opts), makeCue(halves[1], opts));
+          changes.push({ code: 'long', action: 'split', detail: '"' + c.text + '" became two captions' });
+          return;
+        }
+      }
+      split.push(c);
+    });
+    cues = split;
+
+    // 5. No overlaps, no captions touching.
+    for (var g = 1; g < cues.length; g++) {
+      var gap2 = cues[g].start - cues[g - 1].end;
+      if (gap2 < opts.minGapSec - 0.001) {
+        var target = cues[g].start - opts.minGapSec;
+        if (target > cues[g - 1].start + 0.08) {
+          cues[g - 1].end = target;
+          changes.push({ code: gap2 < 0 ? 'overlap' : 'gap', action: 'trim', detail: 'shortened to leave a gap' });
+        } else {
+          cues[g].start = Math.min(cues[g].end - 0.08, cues[g - 1].end + opts.minGapSec);
+          changes.push({ code: gap2 < 0 ? 'overlap' : 'gap', action: 'shift', detail: 'started later' });
+        }
+      }
+    }
+
+    cues = cues.filter(function (c) { return chars(c) > 0; });
+    cues.forEach(function (c, i) { c.index = i; });
+
+    var after = analyze(cues, opts);
+    return {
+      cues: cues,
+      before: before,
+      after: after,
+      changes: changes,
+      fixedHard: Math.max(0, before.stats.hard - after.stats.hard),
+      remaining: after.issues.filter(function (x) { return x.hard; })
+    };
+  }
+
+  function splitBalanced(words, opts) {
+    if (words.length < 2) return null;
+    var best = null, bestScore = Infinity;
+    for (var i = 1; i < words.length; i++) {
+      var left = words.slice(0, i);
+      var right = words.slice(i);
+      var leftDur = left[left.length - 1].end - left[0].start;
+      var rightDur = right[right.length - 1].end - right[0].start;
+      if (leftDur < 0.55 || rightDur < 0.55) continue;
+      var la = left.map(function (w) { return w.text; }).join(' ');
+      var lb = right.map(function (w) { return w.text; }).join(' ');
+      var score = Math.abs(la.length - lb.length);
+      if (visibleLength(la) > opts.maxChars * opts.maxLines || visibleLength(lb) > opts.maxChars * opts.maxLines) score += 100;
+      if (/[,;:]$/.test(la)) score += 4;
+      if (score < bestScore) { bestScore = score; best = [left, right]; }
+    }
+    return best;
+  }
+
+  root.SyllableRules = {
+    DEFAULTS: DEFAULTS,
+    analyze: analyze,
+    autofix: autofix,
+    cueText: cueText,
+    wordsOf: wordsOf,
+    visibleLength: visibleLength,
+    cps: cps
+  };
+}(typeof globalThis !== 'undefined' ? globalThis : this));
+
+</script>
+<script>
+/* src/srt.js */
+/* Syllable — subtitle files in and out.
+ *
+ * Reads SRT (and WebVTT, which is close enough) so an existing caption file can
+ * be checked, and writes both back out with the usual timestamp format.
+ */
+(function (root) {
+  'use strict';
+
+  function pad(n, width) {
+    var s = String(Math.floor(Math.abs(n)));
+    while (s.length < (width || 2)) s = '0' + s;
+    return s;
+  }
+
+  function stamp(sec, sep) {
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    var ms = Math.round(sec * 1000);
+    var h = Math.floor(ms / 3600000);
+    var m = Math.floor((ms % 3600000) / 60000);
+    var s = Math.floor((ms % 60000) / 1000);
+    var r = ms % 1000;
+    return pad(h) + ':' + pad(m) + ':' + pad(s) + (sep || ',') + pad(r, 3);
+  }
+
+  function format(cues, options) {
+    var opts = options || {};
+    var sep = opts.vtt ? '.' : ',';
+    var out = opts.vtt ? ['WEBVTT', ''] : [];
+    cues.forEach(function (cue, i) {
+      if (!opts.vtt) out.push(String(i + 1));
+      out.push(stamp(cue.start, sep) + ' --> ' + stamp(cue.end, sep));
+      var lines = cue.lines && cue.lines.length ? cue.lines : [cue.text || ''];
+      lines.forEach(function (l) { out.push(l); });
+      out.push('');
+    });
+    return out.join('\n');
+  }
+
+  function parseTime(text) {
+    var m = String(text).trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2})[.,](\d{1,3})$/);
+    if (!m) return null;
+    var h = m[1] ? parseInt(m[1], 10) : 0;
+    return h * 3600 + parseInt(m[2], 10) * 60 + parseInt(m[3], 10) + parseInt(m[4].padEnd(3, '0'), 10) / 1000;
+  }
+
+  function parse(text) {
+    var cleaned = String(text || '').replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '');
+    var blocks = cleaned.split(/\n{2,}/);
+    var cues = [];
+    blocks.forEach(function (block) {
+      var lines = block.split('\n').filter(function (l, idx) {
+        return !(idx === 0 && /^WEBVTT/.test(l));
+      });
+      if (!lines.length) return;
+      var timeIndex = -1;
+      for (var i = 0; i < lines.length; i++) {
+        if (lines[i].indexOf('-->') > -1) { timeIndex = i; break; }
+      }
+      if (timeIndex < 0) return;
+      var parts = lines[timeIndex].split('-->');
+      var start = parseTime(parts[0]);
+      var end = parseTime((parts[1] || '').split(/\s+/).filter(Boolean)[0] || '');
+      if (start === null || end === null) return;
+      var body = lines.slice(timeIndex + 1).map(function (l) {
+        return l.replace(/<[^>]+>/g, '').trim();
+      }).filter(function (l) { return l.length > 0; });
+      if (!body.length) return;
+      cues.push({
+        start: start,
+        end: Math.max(start + 0.05, end),
+        lines: body,
+        text: body.join(' ')
+      });
+    });
+    cues.sort(function (a, b) { return a.start - b.start; });
+    return cues;
+  }
+
+  root.SyllableSRT = { format: format, parse: parse, stamp: stamp, parseTime: parseTime };
+}(typeof globalThis !== 'undefined' ? globalThis : this));
+
+</script>
+<script>
+/* src/app.js */
+/* Syllable — the page itself.
+ *
+ * One state object, one pipeline: decode -> speech map -> words on the clock ->
+ * cues -> readability checks -> repair. Everything here runs locally.
+ */
+(function () {
+  'use strict';
+
+  var S = window.SyllableVAD, A = window.SyllableAlign, R = window.SyllableRules, F = window.SyllableSRT;
+
+  var PROFILES = {
+    en: { maxChars: 42, cpsLimit: 20, lang: 'en' },
+    ko: { maxChars: 20, cpsLimit: 15, lang: 'ko' }
+  };
+
+  var state = {
+    file: null,
+    url: null,
+    buffer: null,
+    samples: null,
+    sampleRate: 44100,
+    duration: 0,
+    vad: null,
+    result: null,
+    cues: [],
+    issues: null,
+    mode: 'align',
+    envelope: null,
+    isVideo: false,
+    fixed: false,
+    report: null
+  };
+
+  var el = {};
+  ['file', 'drop', 'file-line', 'sample', 'sample-credit', 'script', 'lang', 'run', 'run-hint',
+    'mode-srt', 'srt-input', 'srt-text', 'run-srt', 'panel-map', 'wave', 'map-stats',
+    'panel-cues', 'cues-hint', 'verdict', 'timeline', 'cue-body', 'fix', 'fix-note', 'issues',
+    'issues-summary', 'issue-list', 'download-srt', 'download-vtt', 'copy', 'panel-player',
+    'screen', 'stage', 'video', 'audio', 'captions', 'play', 'clock', 'measure-table'
+  ].forEach(function (id) { el[id] = document.getElementById(id); });
+
+  /* ---- small helpers --------------------------------------------------- */
+
+  function fmt(sec) {
+    if (!isFinite(sec)) sec = 0;
+    var m = Math.floor(sec / 60), s = sec - m * 60;
+    return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2);
+  }
+
+  function profile() { return PROFILES[el.lang.value] || PROFILES.en; }
+
+  function opts() {
+    var p = profile();
+    return {
+      maxChars: p.maxChars,
+      maxLines: 2,
+      cpsLimit: p.cpsLimit,
+      minCueSec: 0.85,
+      maxCueSec: 5.0,
+      minGapSec: 0.083,
+      fileSec: state.duration || 0
+    };
+  }
+
+  function toast(msg) {
+    el['run-hint'].textContent = msg;
+  }
+
+  /* ---- input ----------------------------------------------------------- */
+
+  function setFile(file) {
+    state.file = file;
+    state.isVideo = /^video\//.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
+    if (state.url) URL.revokeObjectURL(state.url);
+    state.url = URL.createObjectURL(file);
+    el['file-line'].hidden = false;
+    el['file-line'].textContent = file.name + ' · ' + (file.size / 1048576).toFixed(1) + ' MB';
+    el['run-hint'].textContent = 'Decoding the audio…';
+    decode(state.url).then(function (decoded) {
+      state.buffer = decoded.buffer;
+      state.samples = decoded.samples;
+      state.sampleRate = decoded.sampleRate;
+      state.duration = decoded.duration;
+      toast('Decoded ' + fmt(decoded.duration).replace(':', 'm ') + 's. Press Build captions.');
+      refreshRunButton();
+    }).catch(function (err) {
+      toast('This file could not be decoded: ' + err.message);
+    });
+  }
+
+  function decode(url) {
+    return new Promise(function (resolve, reject) {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      var ctx = new Ctx();
+      fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
+        ctx.decodeAudioData(ab, function (buf) {
+          var ch = buf.numberOfChannels, len = buf.length;
+          var mixed = new Float32Array(len);
+          for (var c = 0; c < ch; c++) {
+            var data = buf.getChannelData(c);
+            for (var i = 0; i < len; i++) mixed[i] += data[i] / ch;
+          }
+          ctx.close();
+          resolve({ buffer: buf, samples: mixed, sampleRate: buf.sampleRate, duration: buf.duration });
+        }, function (e) { ctx.close(); reject(new Error('unsupported codec')); });
+      }).catch(reject);
+    });
+  }
+
+  function refreshRunButton() {
+    var hasAudio = !!state.samples;
+    var hasText = el.script.value.trim().length > 12;
+    el.run.disabled = !(hasAudio && hasText);
+    if (hasAudio && !hasText) toast('Now paste the words that were said.');
+    else if (!hasAudio && hasText) toast('Now load the recording.');
+  }
+
+  /* ---- pipeline -------------------------------------------------------- */
+
+  function build() {
+    if (!state.samples) return;
+    var started = performance.now();
+    var vad = S.detect(state.samples, state.sampleRate, {});
+    state.vad = vad;
+
+    if (!vad.segments.length) {
+      render();
+      el.verdict.innerHTML = '<span class="big bad">No speech found</span>' +
+        '<span class="small">The file is either silent or too even in level for the thresholds to work with. ' +
+        'Try a recording with a real pause in it.</span>';
+      el['panel-cues'].hidden = false;
+      return;
+    }
+
+    var aligned = A.alignWords(el.script.value, vad.segments, opts());
+    state.result = aligned;
+    state.cues = aligned.cues;
+    state.fixed = false;
+    state.mode = 'align';
+    state.issues = R.analyze(state.cues, opts());
+    state.report = {
+      ms: Math.round(performance.now() - started),
+      speechSec: vad.speechSec,
+      words: aligned.words.length,
+      sentences: aligned.sentences,
+      snapped: aligned.snapped,
+      segments: vad.segments.length
+    };
+
+    render();
+  }
+
+  function fix() {
+    var started = performance.now();
+    var out = R.autofix(state.cues, opts());
+    state.cues = out.cues;
+    state.issues = out.after;
+    state.fixed = true;
+    state.fixMs = Math.round(performance.now() - started);
+    state.fixSummary = { fixed: out.fixedHard, changes: out.changes.length, remaining: out.remaining.length };
+    render();
+    el['fix-note'].hidden = false;
+    el['fix-note'].textContent = 'Repaired ' + out.fixedHard + ' of the flagged captions in ' + state.fixMs +
+      ' ms (' + out.changes.length + ' edits), without moving a word off its syllable.' +
+      (out.remaining.length
+        ? ' ' + out.remaining.length + ' still needs fewer words: the recording leaves no pause to hold them longer.'
+        : ' Every caption now passes.');
+  }
+
+  function checkSrt() {
+    var cues = F.parse(el.srt-text.value);
+    if (!cues.length) { toast('No captions found in that text.'); return; }
+    state.mode = 'srt';
+    state.cues = cues.map(function (c) {
+      return { start: c.start, end: c.end, lines: c.lines, text: c.text, words: R.wordsOf(c, opts()) };
+    });
+    state.fixed = false;
+    state.issues = R.analyze(state.cues, opts());
+    state.report = { ms: 0, srt: true, words: 0 };
+    el['panel-map'].hidden = true;
+    el['panel-player'].hidden = true;
+    render();
+  }
+
+  /* ---- rendering ------------------------------------------------------- */
+
+  function render() {
+    el['panel-cues'].hidden = false;
+    renderVerdict();
+    renderCues();
+    renderIssues();
+    renderTimeline();
+    if (state.mode === 'align') {
+      el['panel-map'].hidden = false;
+      renderMap();
+      el['panel-player'].hidden = false;
+      setUpPlayer();
+    }
+    drawWave();
+  }
+
+  function renderVerdict() {
+    var st = state.issues.stats;
+    var hard = st.hard, soft = st.soft;
+    var bits = [];
+    if (hard) {
+      bits.push('<span class="big bad">' + hard + ' caption' + (hard === 1 ? '' : 's') + ' break a readability limit</span>');
+    } else {
+      bits.push('<span class="big ok">Every caption passes the limits</span>');
+    }
+    if (soft) bits.push('<span class="small">' + soft + ' soft note' + (soft === 1 ? '' : 's') + ' (line-break phrasing, short second line)</span>');
+    if (state.report && state.report.ms) {
+      bits.push('<span class="small">' + state.report.words + ' words timed in ' + state.report.ms + ' ms</span>');
+    }
+    el.verdict.innerHTML = bits.join('');
+    el.fix.hidden = !hard;
+    el.fix.textContent = 'Repair ' + hard + ' caption' + (hard === 1 ? '' : 's');
+    el['download-srt'].hidden = false;
+    el['download-vtt'].hidden = false;
+    el.copy.hidden = false;
+  }
+
+  function renderCues() {
+    var o = opts();
+    var rows = state.cues.map(function (cue, i) {
+      var dur = Math.max(0.001, cue.end - cue.start);
+      var chars = R.visibleLength((cue.lines && cue.lines.join(' ')) || cue.text);
+      var cps = chars / dur;
+      var cls = cps > o.cpsLimit ? 'bad' : '';
+      var cpsCls = cps > o.cpsLimit ? 'cps-bad' : 'cps-ok';
+      var lines = (cue.lines && cue.lines.length ? cue.lines : [cue.text])
+        .map(function (l) { return escapeHtml(l); }).join('<br>');
+      return '<tr class="' + cls + '" data-i="' + i + '">' +
+        '<td>' + (i + 1) + '</td>' +
+        '<td>' + F.stamp(cue.start) + '</td>' +
+        '<td>' + F.stamp(cue.end) + '</td>' +
+        '<td class="' + cpsCls + '">' + cps.toFixed(1) + '</td>' +
+        '<td class="cap">' + lines + '</td></tr>';
+    });
+    el['cue-body'].innerHTML = rows.join('');
+    el['cues-hint'].textContent = state.cues.length + ' captions · ' +
+      (state.issues.stats.chars) + ' characters · worst reading speed ' +
+      state.issues.stats.maxCps.toFixed(1) + ' cps';
+  }
+
+  function renderIssues() {
+    var issues = state.issues.issues.slice().sort(function (a, b) {
+      return (b.hard ? 1 : 0) - (a.hard ? 1 : 0);
+    });
+    el.issues.hidden = issues.length === 0;
+    el['issues-summary'].textContent = issues.length === 0
+      ? 'What the checks found'
+      : 'What the checks found · ' + issues.length + ' item' + (issues.length === 1 ? '' : 's');
+    el['issue-list'].innerHTML = issues.slice(0, 14).map(function (i) {
+      return '<li><code>#' + (i.cue + 1) + '</code> ' + escapeHtml(i.message) + '</li>';
+    }).join('') + (issues.length > 14 ? '<li class="small">…and ' + (issues.length - 14) + ' more</li>' : '');
+  }
+
+  function renderTimeline() {
+    if (!state.duration) { el.timeline.hidden = true; return; }
+    el.timeline.hidden = false;
+    var total = state.duration;
+    var o = opts();
+    var html = state.cues.map(function (cue) {
+      var dur = Math.max(0.001, cue.end - cue.start);
+      var chars = R.visibleLength(cue.text);
+      var bad = chars / dur > o.cpsLimit;
+      var left = (cue.start / total) * 100;
+      var width = Math.max(0.25, ((cue.end - cue.start) / total) * 100);
+      return '<span class="tl-cue' + (bad ? ' bad' : '') + '" style="left:' + left.toFixed(3) + '%;width:' + width.toFixed(3) + '%"></span>';
+    }).join('');
+    el.timeline.innerHTML = html;
+  }
+
+  function renderMap() {
+    var v = state.vad;
+    var st = [
+      card(v.segments.length, 'speech segments', ''),
+      card(Math.round(v.speechSec) + 's', 'of ' + Math.round(state.duration) + 's speaking',
+        Math.round(100 * v.speechSec / Math.max(0.001, state.duration)) + '% of the file', 'ok'),
+      card(Math.round(v.noiseDb) + ' dB', 'noise floor', '20th percentile'),
+      card(state.report.snapped + '/' + Math.max(0, state.report.sentences - 1), 'sentences snapped to a pause', 'within 450 ms'),
+      card(state.cues.length, 'captions built', '')
+    ];
+    el['map-stats'].innerHTML = st.join('');
+  }
+
+  function card(value, label, sub, cls) {
+    return '<div class="stat ' + (cls || '') + '"><b>' + value + '</b><span>' + label + '</span>' +
+      (sub ? '<span class="small">' + sub + '</span>' : '') + '</div>';
+  }
+
+  /* ---- waveform -------------------------------------------------------- */
+
+  function drawWave() {
+    var canvas = el.wave;
+    if (!canvas || !state.samples || state.mode !== 'align') return;
+    var ctx = canvas.getContext('2d');
+    var W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    if (!state.envelope) state.envelope = S.toEnvelope(state.samples, state.sampleRate, 760);
+    var env = state.envelope;
+    var peaks = env.peaks;
+    var top = Math.max.apply(null, peaks);
+    var floor = Math.min(env.noiseDb - 4, top - 40);
+    var span = Math.max(6, top - floor);
+    var barW = W / peaks.length;
+
+    // threshold line
+    var threshold = state.vad && state.vad.enterDb !== undefined ? state.vad.enterDb : floor + span * 0.38;
+    var yThr = H - ((threshold - floor) / span) * H;
+    ctx.fillStyle = 'rgba(147,166,184,.18)';
+    ctx.fillRect(0, 0, W, Math.max(0, Math.min(H, yThr)));
+
+    // waveform bars
+    peaks.forEach(function (db, i) {
+      var h = Math.max(1.5, ((db - floor) / span) * (H - 8));
+      var x = i * barW;
+      var over = db >= threshold;
+      ctx.fillStyle = over ? 'rgba(79,209,181,.78)' : 'rgba(90,120,146,.45)';
+      ctx.fillRect(x, H - h, Math.max(1, barW * 0.72), h);
+    });
+
+    ctx.strokeStyle = 'rgba(255,182,72,.55)';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(0, yThr);
+    ctx.lineTo(W, yThr);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // caption blocks along the top
+    var total = state.duration || 1;
+    state.cues.forEach(function (cue) {
+      var x = (cue.start / total) * W;
+      var w = Math.max(2, ((cue.end - cue.start) / total) * W);
+      ctx.fillStyle = 'rgba(255,182,72,.85)';
+      ctx.fillRect(x, 0, w - 1, 6);
+    });
+
+    // playhead
+    var media = state.isVideo ? el.video : el.audio;
+    if (media && media.duration) {
+      var px = (media.currentTime / media.duration) * W;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(px - 1, 0, 2, H);
+    }
+  }
+
+  /* ---- player ---------------------------------------------------------- */
+
+  var rafId = null;
+
+  function setUpPlayer() {
+    var media = state.isVideo ? el.video : el.audio;
+    el.video.hidden = !state.isVideo;
+    el.audio.hidden = state.isVideo;
+    el.stage.hidden = state.isVideo;
+    if (state.url) {
+      if (state.isVideo) el.video.src = state.url;
+      else el.audio.src = state.url;
+    }
+    el.play.textContent = '▶';
+  }
+
+  function tick() {
+    var media = state.isVideo ? el.video : el.audio;
+    var t = media.currentTime || 0;
+    el.clock.textContent = fmt(t).replace(/\.\d+$/, '') + ' / ' + fmt(state.duration).replace(/\.\d+$/, '');
+    drawCaptions(t);
+    drawWave();
+    if (!media.paused) rafId = requestAnimationFrame(tick);
+  }
+
+  function drawCaptions(t) {
+    var cue = null;
+    for (var i = 0; i < state.cues.length; i++) {
+      if (t >= state.cues[i].start - 0.02 && t < state.cues[i].end + 0.05) { cue = state.cues[i]; break; }
+    }
+    if (!cue) { el.captions.innerHTML = ''; return; }
+    var lines = cue.lines && cue.lines.length ? cue.lines : [cue.text];
+    var words = cue.words || [];
+    var counts = lines.map(function (l) { return l.split(/\s+/).filter(Boolean).length; });
+    var out = [], k = 0;
+    for (var li = 0; li < lines.length; li++) {
+      var parts = [];
+      for (var wi = 0; wi < counts[li] && k < words.length + lines.length; wi++, k++) {
+        var w = words[k];
+        if (!w) { parts.push(escapeHtml(lines[li])); break; }
+        var on = t >= w.start - 0.02 && t < w.end + 0.02;
+        parts.push('<span class="w' + (on ? ' on' : '') + '">' + escapeHtml(w.text) + '</span>');
+      }
+      if (!parts.length) parts.push(escapeHtml(lines[li]));
+      out.push('<span class="line">' + parts.join(' ') + '</span>');
+    }
+    el.captions.innerHTML = out.join('');
+  }
+
+  function togglePlay() {
+    var media = state.isVideo ? el.video : el.audio;
+    if (media.paused) { media.play(); el.play.textContent = '❚❚'; rafId = requestAnimationFrame(tick); }
+    else { media.pause(); el.play.textContent = '▶'; if (rafId) cancelAnimationFrame(rafId); }
+  }
+
+  /* ---- export ---------------------------------------------------------- */
+
+  function srtText() {
+    return F.format(state.cues.map(function (c) {
+      return { start: c.start, end: c.end, lines: c.lines || [c.text] };
+    }));
+  }
+
+  function download(kind) {
+    var text = kind === 'vtt'
+      ? F.format(state.cues.map(function (c) { return { start: c.start, end: c.end, lines: c.lines || [c.text] }; }), { vtt: true })
+      : srtText();
+    var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    var a = document.createElement('a');
+    var base = state.file ? state.file.name.replace(/\.[^.]+$/, '') : 'captions';
+    a.href = URL.createObjectURL(blob);
+    a.download = base + '.' + kind;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  /* ---- wiring ---------------------------------------------------------- */
+
+  el.drop.addEventListener('click', function () { el.file.click(); });
+  el.drop.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.file.click(); }
+  });
+  el.file.addEventListener('change', function () {
+    if (el.file.files && el.file.files[0]) setFile(el.file.files[0]);
+  });
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    el.drop.addEventListener(ev, function (e) { e.preventDefault(); el.drop.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    el.drop.addEventListener(ev, function (e) { e.preventDefault(); el.drop.classList.remove('over'); });
+  });
+  el.drop.addEventListener('drop', function (e) {
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) setFile(f);
+  });
+
+  el.script.addEventListener('input', refreshRunButton);
+  el.run.addEventListener('click', build);
+  el.fix.addEventListener('click', fix);
+  el['mode-srt'].addEventListener('click', function () {
+    var on = el['mode-srt'].getAttribute('aria-pressed') !== 'true';
+    el['mode-srt'].setAttribute('aria-pressed', String(on));
+    el['srt-input'].hidden = !on;
+    el.run.textContent = on ? 'Build from a script' : 'Build captions';
+  });
+  el['run-srt'].addEventListener('click', checkSrt);
+  el['load-messy'].addEventListener('click', function () {
+    if (!window.MESSY_SRT) return;
+    el['srt-text'].value = window.MESSY_SRT;
+    checkSrt();
+  });
+  el['download-srt'].addEventListener('click', function () { download('srt'); });
+  el['download-vtt'].addEventListener('click', function () { download('vtt'); });
+  el.copy.addEventListener('click', function () {
+    navigator.clipboard.writeText(srtText()).then(function () { el.copy.textContent = 'Copied'; });
+  });
+  el.play.addEventListener('click', togglePlay);
+  el.screen.addEventListener('click', function (e) {
+    if (e.target.closest('.screen-foot')) return;
+    var media = state.isVideo ? el.video : el.audio;
+    var rect = el.screen.getBoundingClientRect();
+    var share = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    if (media.duration) { media.currentTime = share * media.duration; drawCaptions(media.currentTime); drawWave(); }
+  });
+  el.video.addEventListener('play', function () { el.play.textContent = '❚❚'; rafId = requestAnimationFrame(tick); });
+  el.video.addEventListener('pause', function () { el.play.textContent = '▶'; });
+  el.audio.addEventListener('ended', function () { el.play.textContent = '▶'; });
+
+  el.sample.addEventListener('click', function () {
+    if (!window.SAMPLE) return;
+    el.script.value = window.SAMPLE.script;
+    el['sample-credit'].textContent = window.SAMPLE.credit;
+    el.lang.value = window.SAMPLE.profile || 'en';
+    refreshRunButton();
+    el['run-hint'].textContent = 'Loading the sample take…';
+    fetch('assets/sample-clip.mp3').then(function (r) {
+      if (!r.ok) throw new Error('sample missing');
+      return r.arrayBuffer();
+    }).then(function (ab) {
+      var blob = new Blob([ab], { type: 'audio/mpeg' });
+      var f = new File([blob], 'sample-clip.mp3', { type: 'audio/mpeg' });
+      setFile(f);
+    }).catch(function () {
+      toast('The sample would not load from here. Choose a file instead — or open the page over http.');
+    });
+  });
+
+  // Report the measured accuracy where the page explains the method.
+  if (window.MEASUREMENT && el['measure-table']) {
+    el['measure-table'].innerHTML = window.MEASUREMENT.map(function (row) {
+      return card(row.value, row.label, row.sub, row.cls);
+    }).join('');
+  }
+
+  refreshRunButton();
+}());
+
+</script>
+</body>
+</html>

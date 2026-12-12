@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Syllable — captions in time with the script you already wrote</title>
+<meta name="description" content="Drop a recording and the script you read. Syllable finds where you were speaking, times every word, checks the captions against broadcast readability limits and hands back a clean .srt. Nothing is uploaded." />
+<link rel="icon" href="favicon.svg" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<a class="skip" href="#work">Skip to the tool</a>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="34" height="34" role="img" aria-label="Syllable">
+          <rect x="2" y="2" width="44" height="44" rx="11" fill="none" stroke="currentColor" stroke-width="2.5"/>
+          <rect x="10" y="20" width="4" height="8" rx="2" fill="currentColor"/>
+          <rect x="17" y="14" width="4" height="20" rx="2" fill="currentColor"/>
+          <rect x="24" y="9" width="4" height="30" rx="2" fill="currentColor"/>
+          <rect x="31" y="16" width="4" height="16" rx="2" fill="currentColor"/>
+          <rect x="38" y="21" width="3" height="6" rx="1.5" fill="currentColor"/>
+        </svg>
+      </span>
+      <div>
+        <h1>Syllable</h1>
+        <p class="tag">Captions in time with the script you already wrote.</p>
+      </div>
+    </div>
+    <ul class="claims">
+      <li>No upload</li>
+      <li>No account</li>
+      <li>No API key</li>
+      <li>Runs on the page</li>
+    </ul>
+  </div>
+</header>
+
+<main class="wrap" id="work">
+
+  <section class="intro">
+    <p class="lede">
+      Most captioning tools try to <em>hear</em> your words and guess what you said. You already know
+      what you said — you wrote it. Syllable uses your script for the text and the recording for the
+      timing: it finds the stretches where you were speaking, lays your sentences over that speaking
+      time syllable by syllable, then checks every caption against the readability limits broadcasters
+      publish. The result is a subtitle file whose words you never have to proofread.
+    </p>
+    <div class="promise">
+      <div><strong>Your audio stays here.</strong> Decoding, detection and timing all happen in this page. There is no upload step and no server to upload to.</div>
+      <div><strong>Wrong words are impossible.</strong> The text comes from your script, not from a transcript, so a name or a number cannot come back mangled.</div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-input">
+    <div class="panel-head">
+      <span class="step">1</span>
+      <div>
+        <h2>Recording and script</h2>
+        <p class="hint">A voice memo, a video, a podcast take — anything the browser can decode. Then paste exactly what was said.</p>
+      </div>
+    </div>
+
+    <div class="grid two">
+      <div class="field">
+        <label class="label" for="file">Recording</label>
+        <div id="drop" class="drop" tabindex="0" role="button" aria-describedby="drop-help">
+          <input id="file" type="file" accept="audio/*,video/*" hidden />
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div><strong>Drop a file</strong> or press to choose</div>
+          <div class="small" id="drop-help">mp3, wav, m4a, mp4, webm — nothing is uploaded</div>
+        </div>
+        <p class="file-line" id="file-line" hidden></p>
+        <div class="row">
+          <button class="btn ghost" id="sample">Load the sample take</button>
+          <span class="small" id="sample-credit"></span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="label" for="script">What you said</label>
+        <textarea id="script" rows="9" spellcheck="false" placeholder="Paste the script you read. Sentences and paragraph breaks help: Syllable puts a caption break where your sentence ends."></textarea>
+        <div class="row between">
+          <label class="small" for="lang">Readability profile</label>
+          <select id="lang">
+            <option value="en">Latin script — 42 characters/line, 20 cps</option>
+            <option value="ko">Korean — 20 characters/line, 15 cps</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn primary" id="run" disabled>Build captions</button>
+      <button class="btn ghost" id="mode-srt" aria-pressed="false">Check an existing .srt instead</button>
+      <span class="small" id="run-hint">Load a recording and paste the script to start.</span>
+    </div>
+
+    <div class="srt-box" id="srt-input" hidden>
+      <label class="label" for="srt-text">Existing subtitle file</label>
+      <textarea id="srt-text" rows="7" spellcheck="false" placeholder="1&#10;00:00:01,000 --> 00:00:03,200&#10;Paste an .srt or .vtt here to have it checked and repaired."></textarea>
+      <div class="actions">
+        <button class="btn primary" id="run-srt">Check and repair</button>
+        <button class="btn ghost" id="load-messy">Load a messy auto-transcript</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-map" hidden>
+    <div class="panel-head">
+      <span class="step">2</span>
+      <div>
+        <h2>Where the talking is</h2>
+        <p class="hint">Frame energy in dBFS, a noise floor taken from the quiet 20% of the file, and two thresholds so a pause is a pause.</p>
+      </div>
+    </div>
+    <canvas id="wave" width="1600" height="220" aria-label="Waveform with detected speech highlighted"></canvas>
+    <div class="legend">
+      <span><i class="sw speech"></i>speech found</span>
+      <span><i class="sw noise"></i>below the entry threshold</span>
+      <span><i class="sw cue"></i>caption</span>
+    </div>
+    <div class="stats" id="map-stats"></div>
+  </section>
+
+  <section class="panel" id="panel-cues" hidden>
+    <div class="panel-head">
+      <span class="step">3</span>
+      <div>
+        <h2>Captions</h2>
+        <p class="hint" id="cues-hint">One row per caption, with the reading speed it demands.</p>
+      </div>
+    </div>
+
+    <div class="verdict" id="verdict"></div>
+
+    <div class="timeline" id="timeline" hidden></div>
+
+    <div class="table-wrap">
+      <table class="cues">
+        <thead>
+          <tr><th scope="col">#</th><th scope="col">In</th><th scope="col">Out</th><th scope="col">CPS</th><th scope="col">Caption</th></tr>
+        </thead>
+        <tbody id="cue-body"></tbody>
+      </table>
+    </div>
+
+    <div class="actions">
+      <button class="btn primary" id="fix" hidden>Repair the flagged captions</button>
+      <button class="btn ghost" id="download-srt" hidden>Download .srt</button>
+      <button class="btn ghost" id="download-vtt" hidden>Download .vtt</button>
+      <button class="btn ghost" id="copy" hidden>Copy .srt</button>
+    </div>
+    <p class="small" id="fix-note" hidden></p>
+
+    <details class="issues" id="issues" hidden>
+      <summary id="issues-summary">What the checks found</summary>
+      <ul id="issue-list"></ul>
+    </details>
+  </section>
+
+  <section class="panel" id="panel-player" hidden>
+    <div class="panel-head">
+      <span class="step">4</span>
+      <div>
+        <h2>Watch it work</h2>
+        <p class="hint">The same timings, played back with the word being spoken lit up. Click the screen to jump.</p>
+      </div>
+    </div>
+    <div class="screen" id="screen">
+      <canvas id="stage" width="1600" height="900"></canvas>
+      <video id="video" playsinline muted hidden></video>
+      <div class="captions" id="captions" aria-live="off"></div>
+      <div class="screen-foot">
+        <button class="btn play" id="play" aria-label="Play">▶</button>
+        <span class="clock" id="clock">0:00 / 0:00</span>
+      </div>
+    </div>
+    <audio id="audio" preload="auto" hidden></audio>
+  </section>
+
+  <section class="panel method" id="panel-method">
+    <div class="panel-head">
+      <span class="step">§</span>
+      <div>
+        <h2>How it decides</h2>
+        <p class="hint">Four steps, all of them arithmetic you can read in the source.</p>
+      </div>
+    </div>
+    <ol class="steps">
+      <li><strong>Speech map.</strong> 20 ms frames, RMS in dBFS, hop 10 ms. The noise floor is the 20th percentile of the file; a frame enters speech 38% of the way from that floor to the file's loud level and leaves at 20%, which is how a breath inside a word does not split it. Segments under 90 ms go, pauses under 140 ms close up, and each edge is padded 35 ms because the ear hears the phoneme before the frame turns loud.</li>
+      <li><strong>Sentences over speaking time.</strong> Pauses are removed from the clock, so a sentence is spread across the time someone was actually talking. Each word's share is its syllable count — Hangul blocks, vowel groups for Latin, digits read as numbers.</li>
+      <li><strong>Snap to the pause.</strong> A sentence boundary that lands within 450 ms of a real pause moves onto it. That single rule is worth more than any of the weights; the measurement below shows how much.</li>
+      <li><strong>Readability.</strong> Two lines, a character budget per line, a reading-speed ceiling, 0.85 s minimum on screen, 5 s maximum, and at least 83 ms of air between captions. The repair pass splits a caption that is too fast or too wide at a word boundary, re-wraps it, borrows time from the pause, and never lets two captions touch.</li>
+    </ol>
+
+    <table class="limits">
+      <caption>Limits used, and where they come from</caption>
+      <thead><tr><th scope="col">Rule</th><th scope="col">Latin</th><th scope="col">Korean</th><th scope="col">Source</th></tr></thead>
+      <tbody>
+        <tr><td>Characters per line</td><td>42</td><td>20</td><td>BBC subtitle guidelines; Netflix Korean style guide</td></tr>
+        <tr><td>Lines on screen</td><td>2</td><td>2</td><td>both</td></tr>
+        <tr><td>Reading speed</td><td>20 cps</td><td>15 cps</td><td>Netflix timed-text style guide</td></tr>
+        <tr><td>Minimum duration</td><td>0.85 s</td><td>0.85 s</td><td>Netflix TTSG (5/6 s)</td></tr>
+        <tr><td>Maximum duration</td><td>5 s</td><td>5 s</td><td>house rule, kept under the 7 s ceiling</td></tr>
+        <tr><td>Gap between captions</td><td>83 ms</td><td>83 ms</td><td>two frames at 24 fps</td></tr>
+      </tbody>
+    </table>
+
+    <div class="measure" id="measure">
+      <h3>What was measured</h3>
+      <p class="small">Numbers come from <code>tools/evaluate.py</code>, which builds clips with known word boundaries and compares what the tool produced with the truth. Run it yourself.</p>
+      <div id="measure-table" class="stats"></div>
+    </div>
+
+    <p class="small credits">
+      Sample take: the first 32 seconds of the Gettysburg Address, read by Michael Scherer (LibriVox,
+      public domain) — see README for the source.
+      Built for the Silicon Valley Buildathon, December 2026. MIT licensed.
+    </p>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Syllable</span>
+    <span class="dot">·</span>
+    <span>No upload, no account, no model — the page is the program.</span>
+  </div>
+</footer>
+
+<script src="data/sample.js"></script>
+<script src="data/messy-sample.js"></script>
+<script src="data/measurement.js"></script>
+<script src="src/vad.js"></script>
+<script src="src/align.js"></script>
+<script src="src/rules.js"></script>
+<script src="src/srt.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>
