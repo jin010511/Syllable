@@ -33,7 +33,7 @@
 
   var el = {};
   ['file', 'drop', 'file-line', 'sample', 'sample-credit', 'script', 'lang', 'run', 'run-hint',
-    'mode-srt', 'srt-input', 'srt-text', 'run-srt', 'panel-map', 'wave', 'map-stats',
+    'mode-srt', 'srt-input', 'srt-text', 'run-srt', 'load-messy', 'panel-map', 'wave', 'map-stats',
     'panel-cues', 'cues-hint', 'verdict', 'timeline', 'cue-body', 'fix', 'fix-note', 'issues',
     'issues-summary', 'issue-list', 'download-srt', 'download-vtt', 'copy', 'panel-player',
     'screen', 'stage', 'video', 'audio', 'captions', 'play', 'clock', 'measure-table'

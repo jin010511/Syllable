@@ -98,3 +98,17 @@ def test_measurement_numbers_are_generated_not_typed():
     data = ROOT / "data" / "measurement.js"
     assert data.is_file()
     assert "window.MEASUREMENT" in data.read_text(encoding="utf-8")
+
+
+def test_app_only_reaches_for_elements_it_looked_up():
+    """Every el['x'] in app.js must be in its lookup list, or the page stops wiring."""
+    app = (ROOT / "src" / "app.js").read_text(encoding="utf-8")
+    listed = re.search(r"var el = \{\};\s*\[(.*?)\]\.forEach", app, re.S)
+    assert listed, "the element lookup list moved"
+    ids = set(re.findall(r"'([^']+)'", listed.group(1)))
+    used = set(re.findall(r"el\['([^']+)'\]", app)) | set(re.findall(r"el\.([A-Za-z][\w-]*)", app))
+    missing = used - ids
+    assert not missing, f"app.js uses elements it never looked up: {sorted(missing)}"
+    for name in ids:
+        assert f'id="{name}"' in HTML, name
+
